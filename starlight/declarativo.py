@@ -43,16 +43,21 @@ ACCIONES = {
                    "Pad de sesión: te lleva a ella. Si te necesita, los pads muestran sus opciones y este responde"),
     "claude_ir": ("Claude: ir a una sesión", "claude_ir", "Te lleva a su bloque de Wave"),
     "claude_tecla": ("Claude: tecla", "claude_tecla",
-                     "Manda el atajo a la ventana del frente; si estás respondiendo desde los pads, a esa sesión"),
+                     "Manda el atajo a la sesión actual: la enfocada en Wave, o la última que usaste"),
 }
 CLAUDE_IR = {"espera": "La que te necesita", "terminada": "La que terminó"}
 # cuándo se prende la luz de una «Claude: tecla»: solo cuando presionarla sirve
-LUZ_CLAUDE = {"interrumpir": "Si algo trabaja o te pregunta", "sesion": "Si hay sesiones",
+LUZ_CLAUDE = {"interrumpir": "Si la sesión actual trabaja o te pregunta", "sesion": "Si hay sesiones",
               "confirmar": "Si hay que confirmar", "nunca": "Nunca"}
 CLAUDE_PADS = 8
 CASA_QUE = {"alternar": "Prende o apaga", "encender": "Prende", "apagar": "Apaga", "escena": "Activa",
             "brillo": "Brillo", "subir": "Sube", "bajar": "Baja", "paso": "Paso a paso", "color": "Color",
-            "temperatura": "Temperatura", "play": "Play o pausa", "volumen": "Volumen"}
+            "temperatura": "Temperatura", "play": "Play o pausa", "volumen": "Volumen",
+            "escenas": "Recorre sus escenas", "tono": "Tono", "modo": "Blanco o color"}
+# Una perilla con dos capas (sin Shift el brillo, con Shift el tono): al soltar Shift, la capa del brillo
+# no se mueve hasta que la perilla pasa por donde la dejaste («la agarra»), para que el brillo no salte.
+_CAPAS: dict = {}   # control -> {"nivel": último nivel puesto sin Shift, "pos": posición, "pendiente": bool}
+AGARRA = 0.03       # a menos de 3 % del nivel, la perilla ya lo agarra
 MULTIMEDIA = {"play_pausa": "Play o pausa", "siguiente": "Siguiente canción", "anterior": "Canción anterior",
               "detener": "Detener", "silencio": "Silencio", "subir": "Subir volumen", "bajar": "Bajar volumen"}
 PASOS_FLECHA = 4  # pasos del jog por cada flecha
@@ -216,6 +221,13 @@ def validar_asignaciones(lista) -> list:
             if que not in CASA_QUE:
                 raise DefinicionInvalida(f"{donde}: elige qué hacer con la luz.")
             valor = {"donde": v["donde"], "id": str(v["id"]), "nombre": str(v.get("nombre") or v["id"]), "que": que}
+            if que == "escenas":
+                if v["donde"] != "hue" or not str(v["id"]).startswith("grupo:"):
+                    raise DefinicionInvalida(f"{donde}: recorrer escenas funciona por ahora con una habitación o zona de Hue.")
+                if isinstance(v.get("escenas"), list) and v["escenas"]:
+                    valor["escenas"] = [str(x) for x in v["escenas"]]  # cuáles y en qué orden (si no, todas)
+            if que == "tono" and v.get("filtro") == "saturacion":
+                valor["filtro"] = "saturacion"  # con la luz de Bass/Filter prendida, cambia la saturación
             if que in ("brillo", "temperatura", "volumen") and isinstance(v.get("nivel"), (int, float)):
                 valor["nivel"] = round(max(0.0, min(1.0, float(v["nivel"]))), 3)  # para un botón: lo deja en ese nivel
             if que in ("subir", "bajar", "paso"):
@@ -296,6 +308,18 @@ def validar_escena(e) -> dict:
     return limpia
 
 
+def _filtro_prendido(s) -> bool:
+    """¿Bass/Filter está en «filtro»? Lo cambia el aparato en cada toque; el servidor lo sigue."""
+    ap = getattr(getattr(s, "_motor", None), "aparato", None)
+    return bool(ap) and ap.estado.get("eq") == "filtro"
+
+
+def usa_filtro(asignaciones: list) -> bool:
+    """¿Alguna perilla cambia la saturación con Bass/Filter? Entonces su luz muestra en qué modo está."""
+    return any(a["accion"]["tipo"] == "casa" and (a["accion"].get("valor") or {}).get("filtro") == "saturacion"
+               for a in asignaciones)
+
+
 def cumple(si: dict, s) -> bool:
     """¿Se cumplen las condiciones? s es el contexto del perfil."""
     c = si.get("claude")
@@ -372,8 +396,31 @@ def _funcion(a: dict):
             if c is None:
                 return
             que = v["que"]
+            if que == "escenas":           # una perilla: abajo, como estaban; al subir, una escena tras otra
+                if e.clase == "continuo" and not getattr(e, "volcado", False):  # nunca salta sola al conectar
+                    c.orden(v["donde"], v["id"], "zona", {"posicion": e.valor, "escenas": v.get("escenas")},
+                            continua=True)
+                return
+            if que == "tono":              # una perilla (con Shift): tono, o saturación con Bass/Filter prendido
+                if e.clase == "continuo" and not getattr(e, "volcado", False):
+                    saturacion = v.get("filtro") == "saturacion" and _filtro_prendido(s)
+                    capa = _CAPAS.setdefault(e.control, {})
+                    if "nivel" in capa:
+                        capa["pendiente"] = True  # la perilla dejó su nivel: al soltar Shift, que lo vuelva a agarrar
+                    capa["pos"] = e.valor
+                    c.orden(v["donde"], v["id"], "tono", {"posicion": e.valor, "saturacion": saturacion},
+                            continua=True)
+                return
             if que in ("brillo", "temperatura", "volumen"):
                 if e.clase == "continuo":  # una perilla o un fader: su posición es el nivel
+                    capa = _CAPAS.setdefault(e.control, {})
+                    if capa.get("pendiente"):
+                        previo, capa["pos"] = capa.get("pos"), e.valor
+                        cruzo = previo is not None and (previo - capa["nivel"]) * (e.valor - capa["nivel"]) <= 0
+                        if not cruzo and abs(e.valor - capa["nivel"]) > AGARRA:
+                            return  # todavía no pasa por el nivel que tenía: no salta
+                        capa["pendiente"] = False
+                    capa["nivel"] = capa["pos"] = e.valor
                     c.orden(v["donde"], v["id"], que, e.valor, continua=True)
                 elif "nivel" in v:         # un botón: lo deja en el nivel elegido
                     c.orden(v["donde"], v["id"], que, v["nivel"])

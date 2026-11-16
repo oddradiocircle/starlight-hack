@@ -1,6 +1,6 @@
 {
   "nombre": "Claude Code",
-  "descripcion": "Tus sesiones de Claude Code en los 8 pads (Hot Cue): fija = abierta, titila = te necesita; tocar = ir a ella en Wave. Si te necesita, los pads pasan a Loop con sus opciones y titila la recomendada. Play B va a la que te necesita y PFL B a la que terminó. Cue interrumpe, Sync A cambia de modo y Play A envía o confirma. La base, en el color de Claude, respira más rápido con más sesiones trabajando y titila cuando alguna te necesita. Cada luz prendida es algo que puedes hacer ahora",
+  "descripcion": "Tus sesiones de Claude Code en la Starlight. Los pads muestran tus sesiones y te llevan a ellas. Sync, Cue, Play y PFL se prenden solo cuando puedes usarlos. La base muestra la sesión más urgente.",
   "color": {
     "rgb": "#ff1100",
     "efecto": "fijo",
@@ -13,9 +13,13 @@
       "brillo": 1.0,
       "ciclo": [
         4.0,
-        3.0,
-        2.2,
-        1.6
+        3.3,
+        2.8,
+        2.4,
+        2.1,
+        1.8,
+        1.6,
+        1.4
       ]
     },
     "esperando": {
@@ -24,8 +28,13 @@
       "brillo": 1.0,
       "ciclo": [
         1.0,
-        0.8,
-        0.6
+        0.85,
+        0.72,
+        0.62,
+        0.54,
+        0.48,
+        0.43,
+        0.4
       ]
     },
     "listo": {
@@ -171,11 +180,14 @@
       "al": "presionar",
       "shift": true,
       "accion": {
-        "tipo": "teclas",
-        "valor": [
-          "ctrl",
-          "c"
-        ]
+        "tipo": "claude_tecla",
+        "valor": {
+          "teclas": [
+            "ctrl",
+            "c"
+          ],
+          "luz": "interrumpir"
+        }
       }
     },
     {

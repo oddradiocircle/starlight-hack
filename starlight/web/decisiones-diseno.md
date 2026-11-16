@@ -4,6 +4,74 @@ La más reciente arriba. Ninguna está aprobada todavía: todas son supuestos qu
 
 Desde D23 también se anotan decisiones del aparato (luces y botones), no solo de la página.
 
+### D40 — Pad fijo = trabajando; apagado = quieta (reemplaza «fijo = abierta» de D31)
+
+- **Fecha:** 2026-11-15
+- **Contexto:** con cinco sesiones, el autor veía cinco pads fijos iguales y no entendía qué mostraban: «fijo = abierta» no distinguía una sesión ocupada de una que ya terminó y viste.
+- **Opciones:** A fijo = trabajando, apagado = quieta; B dejarlo como estaba.
+- **Escogida:** A. De un vistazo se ve quién está ocupado. Lo malo: un pad apagado ya no distingue una sesión quieta de un puesto vacío; presionarlo igual te lleva a la sesión.
+- **Aprobó:** el autor, el 2026-11-15 («Sí»).
+
+### D39 — Shift + perilla cambia el tono; con Bass/Filter, la saturación; el brillo no salta
+
+- **Fecha:** 2026-11-15
+- **Contexto:** el autor pidió que Shift + perilla cambie el tono de la luz (temperatura si está en blanco, color si está en color) y quería un modificador para la saturación «pero no sé cómo».
+- **Opciones para la saturación:** A Shift + jog (sin fin, sin saltos, pero los jogs dejan de desplazar con Shift); B faders de tempo (precisos, pero saltan al tocarlos); C Bass/Filter como interruptor: con su luz prendida, Shift + perilla cambia la saturación.
+- **Escogida:** C, la eligió el autor. La luz de Bass/Filter dice en qué modo está la perilla (D23: cada luz dice algo). El servidor sigue el modo en cada toque sin Shift (con Shift, el aparato no lo cambia) y lo confirma con la posición que manda la Starlight al conectarse. Con dos capas en la misma perilla, al soltar Shift la capa del brillo no se mueve hasta pasar por su nivel (a menos de 3 %), como el «soft takeover» de los programas de DJ; la capa del tono sí salta, porque elegir un color es elegir una posición.
+- **Después:** el autor lo probó en el aparato y pidió «un botón para cambiar el modo de las luces»: con la saturación una luz pasaba de blanco a color, pero no había cómo volver. Se agregó la orden «Blanco o color» para un botón; en su perfil, Shift + PFL del mismo lado (PFL queda junto a la perilla de volumen). Al pasar a color usa al menos 60 % de saturación para que el cambio se note; al volver a blanco, la temperatura que tenía.
+- **Aprobó:** el autor eligió C y lo probó en el aparato el 2026-11-15.
+
+### D38 — El servidor corre solo mientras la Starlight está conectada
+
+- **Fecha:** 2026-11-15
+- **Contexto:** el autor pidió instalarlo «como un servicio de Windows que solo se ejecute si conecta o está conectada la Starlight».
+- **Opciones:** A servicio de Windows; B tarea programada disparada por el evento de conexión del USB; C tarea programada al iniciar sesión con una guardia que mira la lista de puertos MIDI.
+- **Escogida:** C (`starlight guardia`). A no sirve: los servicios corren en la sesión 0, sin escritorio, y desde ahí no se puede escribir en la terminal ni traer Wave al frente. B no sirve: el registro Kernel-PnP de este equipo no anota las conexiones de la Starlight, solo instalaciones y borrados. La guardia cierra el servidor 30 s después de desconectarla, para que un tirón del cable no lo reinicie.
+- **Aprobó:** el autor pidió el comportamiento; falta que pruebe desconectar el USB y reiniciar Windows.
+
+### D37 — Al conectar la Starlight, sus perillas no cambian nada si el perfil no las lee
+
+- **Fecha:** 2026-11-15
+- **Contexto:** al conectarse, el servidor le pide a la Starlight la posición de todas sus perillas (para que el tablero la muestre). El perfil recibía esas posiciones como si las hubieras movido, aunque dijera «No leer perillas». Con la guardia, conectar la Starlight habría cambiado las luces de la casa.
+- **Escogida:** esas posiciones llegan marcadas como «volcado» (las que llegan en los 0,4 s siguientes a la pregunta). Un perfil con «No leer perillas» las ignora siempre, también al conectar. «Recorre sus escenas» las ignora siempre: una escena nunca salta sola. El perfil Claude Code del autor pasa a «No leer perillas»: las luces cambian solo cuando mueves una perilla.
+- **Aprobó:** supuesto, falta aprobar.
+
+### D36 — Una perilla recorre las escenas; abajo del todo, las luces como estaban
+
+- **Fecha:** 2026-11-15
+- **Contexto:** el autor pidió que la perilla de audífonos «pase entre las escenas guardadas, pero cuando esté en el mínimo sea la que tenemos en el momento».
+- **Escogida:** acción «Recorre sus escenas» para una habitación o zona de Hue. Abajo del todo (menos del 2 % del recorrido) es «como estaban»; el resto se reparte por igual entre las escenas, en el orden del puente. Al salir de abajo se guarda cómo estaban las luces (prendida, brillo y color en su modo), y al volver abajo se restauran. Cerca del borde entre dos escenas no cambia hasta pasarlo por casi 1 % (no titubea). Girando rápido pasa como mucho 2 escenas por segundo, porque cada escena cambia varias luces y el puente no aguanta más.
+- **Aprobó:** el autor la probó en el aparato el 2026-11-15: «funciona súper bien».
+
+### D35 — Un nombre por estado, y las palabras del autor
+
+- **Fecha:** 2026-11-11
+- **Contexto:** la revisión con ojo fresco encontró cada estado con tres nombres (pestañas «Trabaja», filas «Trabajando», leyenda «abierta»), «Parpadea» donde el autor dice «titila», el ritmo con dos nombres («Titileo», «Velocidad») y tres unidades, y «Claude Code» nombrando el perfil, la sección y el programa.
+- **Escogida:** los momentos usan los nombres de las filas de la base (Trabajando, Te necesita, Terminó, Inactiva, Error) más Respondes y Sin sesiones. «Titila» en todo el producto (también en el tablero). «Ritmo» con una sola unidad: «una cada X s». La sección se llama «Sesiones»; su botón, «Ir a Sesiones». «Solo si…» pasa a «Agregar condición». El pad del «No» se nombra como está impreso: «pad 4 de B».
+- **Aprobó:** supuesto, falta aprobar.
+
+### D34 — Lo elegido lleva un contorno por fuera; el relleno es solo para la luz (reemplaza a D17)
+
+- **Fecha:** 2026-11-11
+- **Contexto:** con los momentos, el dibujo muestra luces. El control elegido se rellenaba en grafito y tapaba justo la luz que la persona estaba mirando (Cue A negro cuando debía estar prendido).
+- **Escogida:** un contorno de 2 px en tinta, 5 px por fuera del control. El borde oscuro sigue diciendo «tiene una acción» y el relleno, «luz prendida».
+- **Aprobó:** supuesto, falta aprobar.
+
+### D33 — El editor muestra la intención, no la mecánica
+
+- **Fecha:** 2026-11-11
+- **Contexto:** el autor: «estamos pensando en que esto quede en el editor visual y siento que es complicado; ¿cómo hacemos para expresarlo claramente?». El editor pedía elegir atajos, reglas de luz y números de pad del 1 al 8, y la sección vieja («En los pads: modo») ya no hacía nada.
+- **Opciones:** A explicar cada regla con texto; B mostrar: momentos que pintan el dibujo, acciones con intención y los pads como una pieza.
+- **Escogida:** B. «Así se ve» sobre el dibujo con un momento por estado: el dibujo se pinta como la Starlight (con las mismas reglas del piloto y tres sesiones de ejemplo) y una frase cuenta el ejemplo. En el selector, el grupo «Claude Code» con verbos (Ir a la que te necesita, Interrumpir (Esc)…) y una línea «Se prende cuando…»; «Otro atajo» queda al final. Los 8 pads se encienden juntos («Los pads: Tus sesiones») y su leyenda, con pads pequeños que titilan de verdad, va bajo el dibujo.
+- **Aprobó:** el autor: «me sirve, sigamos con tus recomendaciones; mantengámoslo espectacular» (2026-11-11).
+
+### D32 — Las teclas van a la sesión actual (reemplaza a D27)
+
+- **Fecha:** 2026-11-11
+- **Contexto:** el autor: «los botones de Escape y Ctrl+C y el Cue del B, ¿no los podemos hacer dependientes de cuando selecciono la sesión?». D27 los mandaba a la ventana del frente porque el control no se enteraba si cambiabas de sesión con el mouse. Con D29 y D31 el servidor ya lee qué terminal tiene el foco en Wave.
+- **Escogida:** la sesión actual. Si Wave está al frente y la terminal enfocada es una sesión, esa (se lee al presionar). Si no, la última que usaste, con un pad o con el foco en Wave: Wave pasa al frente y salta a ella. En Responder, la que respondes. Ctrl+C (Shift + Cue A) también. La luz de Cue habla de la sesión actual: se prende si trabaja o te pregunta.
+- **Aprobó:** idea del autor (2026-11-11).
+
 ### D31 — En el pad de una sesión, la velocidad del titileo dice la urgencia
 
 - **Fecha:** 2026-11-11
@@ -33,7 +101,7 @@ Desde D23 también se anotan decisiones del aparato (luces y botones), no solo d
 - **Escogida:** el piloto marca la espera como terminada apenas escribe la respuesta (`FinEspera`). Solo si la escribió: si Wave no quedó al frente, la sesión sigue titilando, porque sigue esperándote. El «No» de un permiso y el Esc cuentan como cancelación (la sesión queda inactiva, no trabajando).
 - **Aprobó:** supuesto, falta aprobar.
 
-### D27 — Las teclas van a la ventana del frente, salvo en Responder
+### D27 — Las teclas van a la ventana del frente, salvo en Responder (reemplazada por D32)
 
 - **Fecha:** 2026-11-11
 - **Contexto:** se propuso que Play, Cue y Sync actuaran sobre la «sesión actual» (la última elegida desde el control).
@@ -59,7 +127,7 @@ Desde D23 también se anotan decisiones del aparato (luces y botones), no solo d
 
 - **Fecha:** 2026-11-11
 - **Contexto:** el autor pidió el color de Claude, «minimalista», jugando con intensidad y frecuencia, y que respire más rápido con más terminales trabajando.
-- **Escogida:** un solo color. Primero `#ff4423`: el de Claude (`#D97757`) pasado a luz lineal, porque el LED no aplica la curva del monitor y sin convertir se ve lavado. Al final, `#ff1100` (ver abajo). Respira = trabaja (4 / 3 / 2,2 / 1,6 s según cuántas); titila = te necesita (más rápido si son varias); fija brillante = respondiendo; fija media = terminó; tenue = inactiva; titila muy rápido = error. Cuenta las sesiones que trabajan, no las abiertas: una abierta y quieta no es actividad.
+- **Escogida:** un solo color. Primero `#ff4423`: el de Claude (`#D97757`) pasado a luz lineal, porque el LED no aplica la curva del monitor y sin convertir se ve lavado. Al final, `#ff1100` (ver abajo). Respira = trabaja (un ritmo por cantidad, de 1 a 8 sesiones: 4 s con una, 1,4 s con ocho; el autor pidió llegar a 8, no a 4); titila = te necesita (de 1 s con una a 0,4 s con ocho); fija brillante = respondiendo; fija media = terminó; tenue = inactiva; titila muy rápido = error. Cuenta las sesiones que trabajan, no las abiertas: una abierta y quieta no es actividad.
 - **Tope de intensidad: 50 %.** Al 80 y al 100 % el autor vio la base «muy blanca»; le gustó `#ff4423` al 50 % (estado «terminó» en ese momento).
 - **Solo intensidades que conservan el tono.** El LED recibe 7 bits por canal y la intensidad va al cuadrado: al 30 % el color ya se veía distinto, al 12 % era rojo puro y al 6 % la base quedaba apagada.
 - **Color final: `#ff1100`.** Aun así `#ff4423` se veía «medio blanco» quieto (respirando, bien). Dos cambios a la vez lo resolvieron: el servidor reenvía el color fijo cada medio segundo, y el autor eligió `#ff1100` en el editor (casi sin verde, sin azul). Intensidades que conservan su proporción (16 a 1): 100 % (127, 8, 0), 71 % (64, 4, 0), 50 % (32, 2, 0) y 36 % (16, 1, 0). Quedó: trabajando, te necesita, respondiendo y error al 100 %; terminó al 71 %; inactiva al 50 %; sin sesiones al 36 %.
@@ -107,7 +175,7 @@ Desde D23 también se anotan decisiones del aparato (luces y botones), no solo d
 - **Escogida:** aparece flotante en la esquina cuando el dibujo grande sale de la pantalla. Simula la base y las luces al activar y en cada estado de Claude Code. Al pasar por un estado, lo muestra. No se toca: solo se mira.
 - **Aprobó:** supuesto, falta aprobar.
 
-### D17 — Borde oscuro: tiene una acción; grafito: el que editas
+### D17 — Borde oscuro: tiene una acción; grafito: el que editas (reemplazada por D34)
 
 - **Fecha:** 2026-11-10
 - **Contexto:** el naranja ya significa «luz encendida» (D2).

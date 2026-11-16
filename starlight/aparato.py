@@ -36,6 +36,9 @@ class Aparato:
         self._espera_sysex = None   # (condición, cola) de la consulta que espera respuesta
         self._lock_consulta = threading.Lock()
         self._enviado: dict = {}
+        # hasta cuándo las perillas que llegan son la respuesta a VOLCADO («¿cómo están?») y no un movimiento
+        self._volcado_hasta = 0.0
+        self._shift = False   # Shift sostenido: con Shift, Bass/Filter no cambia el modo de las perillas
         self.estado = {
             "controles": {},                  # continuos: nombre -> 0..1
             "luces": {},                      # "A.play" -> bool ; "A.pad1.hotcue" -> bool
@@ -157,7 +160,10 @@ class Aparato:
             if e is None:
                 continue
             self._registrar_entrada(e)
-            self._emitir({"tipo": "control", **e.a_dict()})
+            datos = {"tipo": "control", **e.a_dict()}
+            if e.tipo == "continuo" and time.monotonic() < self._volcado_hasta:
+                datos["volcado"] = True   # la posición que mandó al preguntarle, no un movimiento tuyo
+            self._emitir(datos)
 
     def _registrar_entrada(self, e: mapa.Evento):
         cambio_modo = None
@@ -171,6 +177,11 @@ class Aparato:
                 if self.estado["modos"][deck] != e.extra["modo"]:
                     self.estado["modos"][deck] = e.extra["modo"]
                     cambio_modo = (deck, e.extra["modo"])
+            elif e.tipo == "boton" and e.control == "shift":
+                self._shift = bool(e.valor)
+            elif e.tipo == "boton" and e.control == "bassfilter" and e.valor and not self._shift:
+                # el aparato pasa las perillas de bajos a filtro (y al revés) sin avisar: se sigue aquí
+                self.estado["eq"] = "filtro" if self.estado["eq"] == "bajos" else "bajos"
             elif e.tipo == "boton" and e.valor and ".modo." in e.control:
                 deck, modo = e.control[0], e.control.rsplit(".", 1)[1]
                 self.estado["modos"][deck] = modo
@@ -183,6 +194,8 @@ class Aparato:
         p = self.puerto
         if p is None:
             raise AparatoDesconectado(self.error or "La Starlight no está conectada.")
+        if any(tuple(m) == mapa.VOLCADO for m in msgs):
+            self._volcado_hasta = time.monotonic() + 0.4   # responde en ráfaga, en milisegundos
         try:
             for st, d1, d2 in msgs:
                 p.enviar(st, d1, d2)

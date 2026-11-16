@@ -15,6 +15,9 @@
     starlight perfil escritorio          activa un perfil («ninguno» para desactivar)
     starlight perfil nuevo "Mi perfil"   crea un perfil tuyo a partir de la plantilla
     starlight puertos                    puertos MIDI de este equipo (no usa el servidor)
+    starlight guardia instalar           el servidor arranca solo con la Starlight conectada (Windows)
+    starlight guardia estado             si la guardia está instalada y corriendo
+    starlight guardia quitar             deja de arrancarlo solo
 
 Para usar un servidor en otro equipo: --servidor http://equipo:8765 --token XXXX
 (o las variables STARLIGHT_URL y STARLIGHT_TOKEN).
@@ -274,6 +277,19 @@ def cmd_puertos(_args):
     print("Salidas:", *[f"  {n}" for n in salidas] or ["  (ninguna)"], sep="\n")
 
 
+def cmd_guardia(args):
+    from . import guardia
+
+    if args.accion is None:
+        guardia.vigilar(args.aparato, args.puerto)
+    elif args.accion == "instalar":
+        print(guardia.instalar(args.puerto, args.aparato))
+    elif args.accion == "quitar":
+        print(guardia.quitar())
+    else:
+        print(guardia.estado(args.puerto, args.aparato))
+
+
 def main(argv=None):
     for flujo in (sys.stdout, sys.stderr):
         try:
@@ -354,6 +370,13 @@ def main(argv=None):
     pf.add_argument("extra", nargs="*")
     pf.set_defaults(fn=cmd_perfil)
     sub.add_parser("puertos", help="puertos MIDI de este equipo").set_defaults(fn=cmd_puertos)
+    g = sub.add_parser("guardia", help="el servidor corre solo mientras la Starlight está conectada: "
+                                       "guardia instalar | quitar | estado")
+    g.add_argument("accion", nargs="?", choices=["instalar", "quitar", "estado"],
+                   help="sin nada, corre la guardia (lo hace la tarea al entrar a Windows)")
+    g.add_argument("--puerto", type=int, default=8765)
+    g.add_argument("--aparato", default="Starlight", help="texto del nombre del puerto MIDI")
+    g.set_defaults(fn=cmd_guardia)
 
     args = p.parse_args(argv)
     args.fn(args)

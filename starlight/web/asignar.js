@@ -13,8 +13,8 @@
     indigo: [60, 40, 200], morado: [100, 0, 200] };
   const NOMBRE_COLOR = { salmon: 'Salmón', indigo: 'Índigo' };
   const nombreColor = c => NOMBRE_COLOR[c] || c.charAt(0).toUpperCase() + c.slice(1);
-  const EFECTOS = [['fijo', 'Fijo'], ['parpadeo', 'Parpadea'], ['respira', 'Respira']];
-  const EFECTO_TXT = { fijo: 'fija', parpadeo: 'parpadea', respira: 'respira' };
+  const EFECTOS = [['fijo', 'Fijo'], ['parpadeo', 'Titila'], ['respira', 'Respira']];
+  const EFECTO_TXT = { fijo: 'fija', parpadeo: 'titila', respira: 'respira' };
 
   // ------------------------------------------------------------------ controles y acciones
   function claseDe(c) {
@@ -31,6 +31,40 @@
     const conLuz = new Set(cat.con_luz);
     return POR_CLASE[claseDe(control)].filter(t => t !== 'luz' || conLuz.has(control) || control.includes('.pad'));
   }
+
+  // Claude Code: acciones con intención. Cada una ya trae su atajo y cuándo se prende su luz; quien
+  // edita elige qué quiere hacer, no teclas ni reglas. Por dentro son claude_ir y claude_tecla.
+  const CLAUDE = {
+    'claude:espera': { etiqueta: 'Ir a la que te necesita', accion: { tipo: 'claude_ir', valor: 'espera' },
+      luz: 'Titila cuando alguna sesión te necesita.' },
+    'claude:terminada': { etiqueta: 'Ir a la que terminó', accion: { tipo: 'claude_ir', valor: 'terminada' },
+      luz: 'Se prende cuando alguna terminó y no la has visto.' },
+    'claude:interrumpir': { etiqueta: 'Interrumpir (Esc)', accion: { tipo: 'claude_tecla', valor: { teclas: ['esc'], luz: 'interrumpir' } },
+      luz: 'Se prende cuando la sesión en foco trabaja o te pregunta.' },
+    'claude:detener': { etiqueta: 'Detener (Ctrl+C)', accion: { tipo: 'claude_tecla', valor: { teclas: ['ctrl', 'c'], luz: 'interrumpir' } },
+      luz: 'Se prende cuando la sesión en foco trabaja o te pregunta.' },
+    'claude:modo': { etiqueta: 'Cambiar de modo (Shift+Tab)', accion: { tipo: 'claude_tecla', valor: { teclas: ['shift', 'tab'], luz: 'sesion' } },
+      luz: 'Se prende cuando hay sesiones abiertas.' },
+    'claude:enviar': { etiqueta: 'Enviar (Enter)', accion: { tipo: 'claude_tecla', valor: { teclas: ['enter'], luz: 'confirmar' } },
+      luz: 'Se prende cuando hay que confirmar una respuesta.' },
+    'claude:otro': { etiqueta: 'Otro atajo a la sesión en foco', accion: { tipo: 'claude_tecla', valor: { teclas: [], luz: 'sesion' } },
+      luz: null },
+  };
+  const copia = x => JSON.parse(JSON.stringify(x));
+  // la acción de Claude que corresponde a una asignación ("claude:…"), o null si no es de Claude
+  function claudeDe(acc) {
+    if (!acc || !String(acc.tipo).startsWith('claude_')) return null;
+    if (acc.tipo === 'claude_pad') return 'claude:pad';
+    if (acc.tipo === 'claude_ir') return acc.valor === 'terminada' ? 'claude:terminada' : 'claude:espera';
+    const v = acc.valor || {}, teclas = (v.teclas || []).join('+');
+    const igual = Object.entries(CLAUDE).find(([k, p]) => k !== 'claude:otro' && p.accion.tipo === 'claude_tecla'
+      && p.accion.valor.teclas.join('+') === teclas && p.accion.valor.luz === v.luz);
+    return igual ? igual[0] : 'claude:otro';
+  }
+  // los 8 pads como una pieza: el pad N del deck A es la sesión N, el del B la N+4
+  const PADS = ['A.pad1', 'A.pad2', 'A.pad3', 'A.pad4', 'B.pad1', 'B.pad2', 'B.pad3', 'B.pad4'];
+  const padsSonSesiones = asignaciones => PADS.every((c, i) => asignaciones.some(a => a.control === c && a.shift !== true
+    && a.accion.tipo === 'claude_pad' && Number(a.accion.valor) === i + 1));
   // El control del dibujo que representa a otro (el jog, los botones de modo que van de a dos)
   function pieza(c) {
     if (c.endsWith('.jog.toque')) return c.slice(0, -6);
@@ -60,9 +94,13 @@
       case 'base': return v ? `Base ${v.rgb ? v.rgb : nombreColor(v.color).toLowerCase()} ${EFECTO_TXT[v.efecto] || ''}`.trim() : 'Color de la base';
       case 'luz': return v === 'parpadeo' ? 'Hace titilar su luz' : 'Prende y apaga su luz';
       case 'perfil': { const p = (perfiles || []).find(x => x.clave === v); return `Pasa a ${p ? p.nombre : 'otro perfil'}`; }
-      case 'claude_pad': return `Sesión u opción ${v || '?'}`;
-      case 'claude_ir': return v === 'terminada' ? 'Ir a la sesión que terminó' : 'Ir a la sesión que te necesita';
-      case 'claude_tecla': return v && v.teclas && v.teclas.length ? `${v.teclas.map(teclaTxt).join(' + ')} a Claude` : 'Tecla a Claude';
+      case 'claude_pad': return `Sesión ${v || '?'} (o su opción ${v || '?'} al responder)`;
+      case 'claude_ir':
+      case 'claude_tecla': {
+        const k = claudeDe(a.accion);
+        if (k !== 'claude:otro') return CLAUDE[k].etiqueta;
+        return v && v.teclas && v.teclas.length ? `${v.teclas.map(teclaTxt).join(' + ')} a la sesión en foco` : 'Atajo a la sesión en foco';
+      }
       case 'casa': {
         if (!v || !v.id) return 'Luces de la casa';
         const pct = n => `${Math.round(n * 100)} %`;
@@ -75,6 +113,9 @@
           case 'bajar': return `Baja ${v.nombre} ${v.paso || 10} %`;
           case 'paso': return `Sube y baja ${v.nombre}`;
           case 'play': return `Play o pausa en ${v.nombre}`;
+          case 'escenas': return `Escenas de ${v.nombre}`;
+          case 'modo': return `${v.nombre}: blanco o color`;
+          case 'tono': return v.filtro === 'saturacion' ? `Tono de ${v.nombre} (con Bass/Filter: saturación)` : `Tono de ${v.nombre}`;
         }
         const que = { alternar: 'Prende o apaga', encender: 'Prende', apagar: 'Apaga', escena: 'Activa' }[v.que] || '';
         return `${que} ${v.nombre}`;
@@ -145,8 +186,9 @@
   const POR_DEFECTO_RITMO = { parpadeo: 1.0, respira: 2.4 };
   const aSegundos = (ef, x) => { const [a, b] = RANGO_RITMO[ef]; return a * Math.pow(b / a, x / 100); };
   const aControl = (ef, s) => { const [a, b] = RANGO_RITMO[ef]; return Math.round(100 * Math.log(s / a) / Math.log(b / a)); };
-  const coma = n => n.toFixed(1).replace('.', ',');
-  const textoRitmo = (ef, s) => ef === 'parpadeo' ? `${coma(1 / s)} por segundo` : `una cada ${coma(s)} s`;
+  const coma = n => n.toFixed(n < 1 ? 2 : 1).replace('.', ',');
+  // una sola unidad para todo ritmo (base, botones y pads): segundos por ciclo
+  const textoRitmo = (ef, s) => `una cada ${coma(s)} s`;
   function deslizador(etiqueta, min, max, valor, texto, alMover) {
     const r = el('input', { type: 'range', min, max, value: valor });
     r.setAttribute('aria-label', etiqueta);
@@ -163,9 +205,18 @@
         x => { v.brillo = x / 100; alCambiar(); return `${x} %`; });
       const linea = el('div', { className: 'linea' }, efecto, intensidad);
       if (v.efecto && v.efecto !== 'fijo') {
-        const ef = v.efecto, s = typeof v.ciclo === 'number' ? v.ciclo : POR_DEFECTO_RITMO[ef];
-        linea.append(deslizador('Velocidad', 0, 100, aControl(ef, s), typeof v.ciclo === 'number' ? textoRitmo(ef, s) : 'Sin cambiar',
-          x => { v.ciclo = Math.round(aSegundos(ef, x) * 1000) / 1000; alCambiar(); return textoRitmo(ef, v.ciclo); }));
+        // el ritmo puede ser una lista, uno por cantidad de sesiones: el control mueve el de una sesión
+        // y conserva la proporción con los demás
+        const ef = v.efecto, lista = Array.isArray(v.ciclo) ? v.ciclo.slice() : null;
+        const s = lista ? lista[0] : typeof v.ciclo === 'number' ? v.ciclo : POR_DEFECTO_RITMO[ef];
+        const texto = seg => lista ? `${textoRitmo(ef, seg)} con una sesión; más rápido con más` : textoRitmo(ef, seg);
+        linea.append(deslizador('Ritmo', 0, 100, aControl(ef, s), lista || typeof v.ciclo === 'number' ? texto(s) : 'Sin cambiar',
+          x => {
+            const nuevo = aSegundos(ef, x);
+            v.ciclo = lista ? lista.map(c => Math.round(c * nuevo / lista[0] * 1000) / 1000) : Math.round(nuevo * 1000) / 1000;
+            alCambiar();
+            return texto(lista ? v.ciclo[0] : v.ciclo);
+          }));
       }
       const hijos = [muestras(v.color || null, c => {
         delete v.rgb; v.color = c;
@@ -233,6 +284,13 @@
     return el('span', { className: 'linea' }, vista, grabar, escribir, entrada);
   }
 
+  // La frase que dice cuándo se prende la luz de una acción de Claude, con un punto de luz delante
+  function luzClaude(texto) {
+    const punto = el('span', { className: 'punto' });
+    punto.setAttribute('aria-hidden', 'true');
+    return el('span', { className: 'luz-claude' }, punto, texto);
+  }
+
   function campoValor(a, ctx, repintar) {
     const acc = a.accion, tipo = acc.tipo, cat = ctx.cat, cambio = ctx.alCambiar;
     const pide = (cat.acciones[tipo] || {}).valor;
@@ -292,12 +350,11 @@
       s.addEventListener('change', () => { acc.valor = Number(s.value); cambio(); });
       return s;
     }
-    if (pide === 'claude_ir') {
-      if (!(acc.valor in cat.claude_ir)) { acc.valor = 'espera'; setTimeout(cambio); }
-      return seg(Object.entries(cat.claude_ir), acc.valor, v => { acc.valor = v; cambio(); }, 'A cuál', true);
-    }
-    if (pide === 'claude_tecla') {
-      if (!acc.valor || typeof acc.valor !== 'object' || Array.isArray(acc.valor)) { acc.valor = { teclas: ['esc'], luz: 'interrumpir' }; setTimeout(cambio); }
+    if (pide === 'claude_ir' || pide === 'claude_tecla') {
+      const k = claudeDe(acc);
+      if (k !== 'claude:otro') return luzClaude(CLAUDE[k].luz);
+      // otro atajo: las teclas y cuándo se prende su luz
+      if (!acc.valor || typeof acc.valor !== 'object' || Array.isArray(acc.valor)) acc.valor = copia(CLAUDE['claude:otro'].accion.valor);
       const v = acc.valor;
       if (!(v.luz in cat.luz_claude)) v.luz = 'sesion';
       const atajo = { valor: v.teclas || [] };  // campoTeclas edita .valor
@@ -311,15 +368,18 @@
 
   // Luces de la casa: qué cosa, y qué hacer con ella según lo que sabe hacer y según el control
   const QUE_CASA = { alternar: 'Prende o apaga', encender: 'Prende', apagar: 'Apaga', brillo: 'Brillo a…', subir: 'Sube', bajar: 'Baja',
-    color: 'Color', temperatura: 'Temperatura', play: 'Play o pausa', volumen: 'Volumen a…', paso: 'Sube y baja', escena: 'Activa' };
+    color: 'Color', temperatura: 'Temperatura', play: 'Play o pausa', volumen: 'Volumen a…', paso: 'Sube y baja', escena: 'Activa',
+    modo: 'Blanco o color' };
   function opcionesCasa(cosa, clase) {
     const puede = (cosa && cosa.puede) || ['onoff'];
-    if (clase === 'continuo') return ['brillo', 'temperatura', 'volumen'].filter(q => puede.includes(q));
+    if (clase === 'continuo') return [...['brillo', 'temperatura', 'volumen', 'escenas'].filter(q => puede.includes(q)),
+      ...(puede.includes('color') || puede.includes('temperatura') ? ['tono'] : [])];
     if (clase === 'jog') return puede.includes('brillo') || puede.includes('volumen') ? ['paso'] : [];
     if (puede.includes('activar')) return ['escena'];
     if (puede.includes('play')) return ['play', 'subir', 'bajar'];
     return ['alternar', 'encender', 'apagar', ...(puede.includes('brillo') ? ['brillo', 'subir', 'bajar'] : []),
-      ...(puede.includes('color') ? ['color'] : []), ...(puede.includes('temperatura') ? ['temperatura'] : [])];
+      ...(puede.includes('color') ? ['color'] : []), ...(puede.includes('temperatura') ? ['temperatura'] : []),
+      ...(puede.includes('color') && puede.includes('temperatura') ? ['modo'] : [])];
   }
   function campoCasa(a, ctx) {
     const acc = a.accion, cambio = ctx.alCambiar, clase = claseDe(a.control);
@@ -358,16 +418,33 @@
       s.addEventListener('change', () => {
         const [d, ...resto] = s.value.split('|'); const c = cosas.find(x => x.donde === d && x.id === resto.join('|'));
         Object.assign(v, { donde: d, id: c.id, nombre: c.nombre });
+        delete v.escenas;  // las escenas elegidas eran de la otra habitación
         if (!opcionesCasa(c, clase).includes(v.que)) v.que = opcionesCasa(c, clase)[0];
         cambio(); pintar();
       });
       const linea1 = el('div', { className: 'linea' }, s);
-      const etiqueta = q => clase === 'continuo' ? ({ brillo: 'Brillo', temperatura: 'Temperatura', volumen: 'Volumen' }[q]) : QUE_CASA[q];
+      const etiqueta = q => clase === 'continuo' ? ({ brillo: 'Brillo', temperatura: 'Temperatura', volumen: 'Volumen', escenas: 'Recorre sus escenas', tono: 'Tono' }[q]) : QUE_CASA[q];
       if (opciones.length > 1) linea1.append(seg(opciones.map(q => [q, etiqueta(q)]), v.que, q => { v.que = q; cambio(); pintar(); }, 'Qué hacer', true));
       const hijos = [linea1];
       // el detalle de cada orden
       const linea2 = el('div', { className: 'linea' });
-      if (clase === 'continuo') {
+      let extra = null;  // una tercera línea, si la orden la necesita
+      if (clase === 'continuo' && v.que === 'escenas') {
+        delete v.nivel;
+        const gid = v.id.split(':')[1];
+        const todas = (ctx.casa || []).filter(c => c.donde === v.donde && c.id.startsWith(`escena:${gid}:`));
+        const lista = v.escenas ? v.escenas.map(i => todas.find(c => c.id === i)).filter(Boolean) : todas;
+        const nombres = lista.map(c => c.nombre).join(', ');
+        linea2.append(el('span', { className: 'ayuda-linea', textContent: lista.length
+          ? `Abajo del todo, las luces como estaban antes de moverla. Al subirla, pasa por sus ${lista.length} escenas, en este orden: ${nombres}.`
+          : 'Abajo del todo, las luces como estaban antes de moverla. Al subirla, pasa por sus escenas.' }));
+      } else if (clase === 'continuo' && v.que === 'tono') {
+        delete v.nivel;
+        linea2.append(el('span', { className: 'ayuda-linea', textContent: 'Si la luz está en blanco, de cálida (abajo) a fría (arriba). Si está en color, recorre los colores.' }));
+        extra = (el('div', { className: 'linea' }, el('span', { className: 'ayuda-linea', textContent: 'Con la luz de Bass/Filter prendida:' }),
+          seg([['saturacion', 'Cambia la saturación'], ['', 'Igual, el tono']], v.filtro === 'saturacion' ? 'saturacion' : '',
+            x => { if (x) v.filtro = x; else delete v.filtro; cambio(); }, 'Con Bass/Filter prendido', true)));
+      } else if (clase === 'continuo') {
         delete v.nivel;
         linea2.append(el('span', { className: 'ayuda-linea', textContent: v.que === 'temperatura' ? 'Abajo, luz cálida; arriba, fría.' : 'La posición de la perilla es el nivel.' }));
       } else if (clase === 'jog') {
@@ -393,8 +470,10 @@
           null, { valor: actual ? null : v.rgb, alCambiar: hex => { v.rgb = hex; cambio(); } }));
       }
       if (v.que !== 'color') delete v.rgb;
+      if (v.que !== 'tono') delete v.filtro;
       if (!['subir', 'bajar', 'paso'].includes(v.que)) delete v.paso;
       if (linea2.childNodes.length) hijos.push(linea2);
+      if (extra) hijos.push(extra);
       caja.replaceChildren(...hijos);
     };
     pintar();
@@ -406,11 +485,23 @@
     const caja = el('div', { className: 'accion' });
     // qué hace
     const tipos = accionesPara(a.control, cat);
-    if (!tipos.includes(a.accion.tipo)) a.accion = { tipo: tipos[0], valor: null };
+    const deClaude = claudeDe(a.accion);
+    // una acción de Claude se respeta al abrir el control (antes se volvía «Atajo de teclado» vacío)
+    if (!deClaude && !tipos.includes(a.accion.tipo)) a.accion = { tipo: tipos[0], valor: null };
     const tipo = el('select', { className: 'campo-txt' });
     tipo.setAttribute('aria-label', 'Qué hace');
-    for (const t of tipos) tipo.add(new Option(cat.acciones[t].etiqueta, t, false, t === a.accion.tipo));
-    tipo.addEventListener('change', () => { a.accion = { tipo: tipo.value, valor: null }; cambio(); repintar(); });
+    for (const t of tipos) tipo.add(new Option(cat.acciones[t].etiqueta, t, false, !deClaude && t === a.accion.tipo));
+    if (clase === 'boton' || clase === 'pad') {
+      const grupo = el('optgroup', { label: 'Claude Code' });
+      for (const [k, p] of Object.entries(CLAUDE)) grupo.append(new Option(p.etiqueta, k, false, k === deClaude));
+      if (deClaude === 'claude:pad') grupo.append(new Option(`Sesión u opción ${a.accion.valor}`, 'claude:pad', false, true));
+      tipo.append(grupo);
+    }
+    tipo.addEventListener('change', () => {
+      const v = tipo.value;
+      a.accion = CLAUDE[v] ? copia(CLAUDE[v].accion) : v === 'claude:pad' ? a.accion : { tipo: v, valor: null };
+      cambio(); repintar();
+    });
     const q = el('button', { type: 'button', className: 'enlace-boton quitar', textContent: 'Quitar' });
     q.addEventListener('click', quitar);
     caja.append(el('div', { className: 'linea' }, el('span', { className: 'etq-linea', textContent: 'Hace' }), tipo, campoValor(a, ctx, repintar), q));
@@ -439,7 +530,7 @@
         el('div', { className: 'linea' }, el('span', { className: 'etq-linea', textContent: 'Al frente' }), app,
           el('span', { className: 'ayuda-linea', textContent: 'Solo si tienes al frente ese programa. Vacío: cualquiera.' })));
     } else {
-      const agregar = el('button', { type: 'button', className: 'enlace-boton', textContent: 'Solo si… (Claude Code o el programa al frente)' });
+      const agregar = el('button', { type: 'button', className: 'enlace-boton', textContent: 'Agregar condición' });
       agregar.addEventListener('click', () => { a._conSi = true; repintar(); });
       caja.append(el('div', { className: 'linea' }, el('span', { className: 'etq-linea', textContent: '' }), agregar));
     }
@@ -461,6 +552,17 @@
         titulo.append(el('span', { className: 'alterna' }, seg([[base, nombreControl(base).split(' ')[0] === 'Hot' ? 'Hot Cue' : 'Loop'], [otro, nombreControl(otro).split(' ')[0]]], c, v => ctx.alElegir(v), 'Botón de modo', true)));
       }
       const partes = [titulo];
+      // los 8 pads son tus sesiones: van juntos, no se editan uno por uno
+      const n = PADS.indexOf(c) + 1;
+      if (n && padsSonSesiones(ctx.asignaciones)) {
+        const ir = el('button', { type: 'button', className: 'boton-txt', textContent: 'Ir a Sesiones' });
+        ir.addEventListener('click', () => ctx.alIrClaude && ctx.alIrClaude());
+        partes.push(el('p', { className: 'pad-sesion' },
+          el('strong', { textContent: `Tu sesión ${n}.` }),
+          ` Tocarlo te lleva a ella. Cuando respondes, es la opción ${n}. Los 8 pads van juntos: se cambian en Sesiones.`), el('div', {}, ir));
+        contenedor.replaceChildren(el('div', { className: 'panel-control' }, ...partes));
+        return;
+      }
       // lo que hace el perfil en Python, y si un cambio tuyo lo reemplaza
       const propias = ctx.asignaciones.filter(a => a.control === c);
       const delPerfil = (ctx.manejadores || []).filter(m => coincide(m.control, c));
@@ -505,5 +607,6 @@
     return a;
   });
 
-  window.Asignar = { panel, seg, muestras, colorBase, resumen, textoCuando, claseDe, pieza, coincide, asignados, limpiar, nombreColor, PALETA, EFECTOS, vistaTeclas, el };
+  window.Asignar = { panel, seg, muestras, colorBase, resumen, textoCuando, claseDe, pieza, coincide, asignados, limpiar, nombreColor, PALETA, EFECTOS, vistaTeclas, el,
+    deslizador, CLAUDE, claudeDe, PADS, padsSonSesiones };
 })();

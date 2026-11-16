@@ -72,21 +72,18 @@ input[type=checkbox], input[type=range] { accent-color: var(--tinta); }
 .encendida rect, .encendida circle.boton-c { fill: var(--acento); stroke: var(--acento); }
 .encendida .rotulo, .encendida .num { fill: var(--sobre-acento); }
 .titila rect, .titila circle.boton-c { animation: titilar var(--ciclo, 1s) steps(1, end) infinite; }
+.titila.lento rect, .titila.lento circle.boton-c { animation-duration: var(--ciclo-lento, 2s); }
 @keyframes titilar { 50% { fill: var(--placa-2); stroke: var(--linea); } }
 @media (prefers-reduced-motion: reduce) { .titila rect, .titila circle.boton-c { animation: none; } }
 /* lo que presionas en el aparato manda sobre la luz */
 .presionado rect, .presionado circle.boton-c { fill: var(--tinta); stroke: var(--tinta); transition: none; }
 .presionado .rotulo, .presionado .num { fill: var(--placa); transition: none; }
 
-/* al editar acciones: lo que tiene una acción lleva el borde en tinta; lo elegido, relleno en grafito */
+/* al editar acciones: lo que tiene una acción lleva el borde en tinta; lo elegido, un contorno por fuera.
+   El relleno queda solo para la luz: así se ve si el control elegido está prendido o titila. */
 .asignado rect, .asignado circle.boton-c, .asignado .cuerpo, .asignado .aro, .asignado .tapa { stroke: var(--tinta); stroke-width: 2; }
 .asignado .rotulo, .asignado .num { fill: var(--tinta); }
-.elegido rect, .elegido circle.boton-c, .elegido .cuerpo, .elegido .aro { fill: var(--tinta); stroke: var(--tinta); }
-.elegido .plato { fill: var(--tinta-2); stroke: var(--tinta); }
-.elegido .rotulo, .elegido .num { fill: var(--placa); }
-.elegido .indicador, .elegido .marcador { stroke: var(--placa); fill: var(--placa); }
-.elegido .tapa { fill: var(--tinta); stroke: var(--tinta); }
-.elegido .tapa-linea { stroke: var(--placa); }
+.elegido { outline: 2px solid var(--tinta); outline-offset: 5px; border-radius: 6px; }
 
 .tocable { cursor: pointer; }
 .tocable:hover rect, .tocable:hover circle.boton-c, .tocable:hover .cuerpo, .tocable:hover .aro, .tocable:hover .tapa { stroke: var(--tinta-2); }

@@ -50,11 +50,34 @@ Se abre el tablero en tu navegador, en `http://127.0.0.1:8765`.
 
 Para no escribir `.venv\Scripts\` cada vez, activa el entorno con `.venv\Scripts\activate` (en macOS o Linux: `source .venv/bin/activate`).
 
+### Que arranque solo cuando conectas la Starlight (Windows)
+
+```powershell
+.venv\Scripts\starlight guardia instalar
+```
+
+Desde ese momento no tienes que arrancar el servidor. Una guardia corre escondida desde que entras a Windows y mira cada 2 s si la Starlight está conectada:
+
+- **La conectas:** arranca el servidor, sin ventana. En unos 3 s la Starlight responde.
+- **La desconectas:** a los 30 s cierra el servidor. Si el cable solo se movió y vuelve antes, el servidor sigue y se reconecta solo.
+- **El servidor se cae con la Starlight conectada:** lo vuelve a arrancar a los 5 s. Si se cae otra vez antes de un minuto, espera el doble cada vez, hasta 5 min.
+- **Ya tienes un servidor corriendo** (por ejemplo, uno que arrancaste a mano para editar perfiles sin la Starlight): no arranca otro ni lo toca.
+
+| Para | Corre |
+|---|---|
+| Ver si está instalada, si la Starlight está conectada y si el servidor responde | `starlight guardia estado` |
+| Dejar de arrancarlo solo (también cierra el servidor que arrancó la guardia) | `starlight guardia quitar` |
+
+Lo que pasa queda anotado en `~/.starlight/guardia.log`, y lo que dice el servidor, en `~/.starlight/servidor.log`.
+
+**Por qué no es un servicio de Windows.** Los servicios corren en una sesión aparte, sin escritorio. Desde ahí el piloto de Claude Code no podría escribir en tu terminal, traer Wave al frente ni mover la rueda. Por eso es una tarea programada («Starlight», en el Programador de tareas) que corre en tu sesión. **Y por qué no arranca justo al conectar:** Windows no anota cuándo conectas la Starlight; su registro de dispositivos solo guarda instalaciones. Mirar la lista de puertos MIDI cada 2 s cuesta casi nada. Si la guardia se detiene, el servidor que arrancó se cierra con ella: no quedan procesos sueltos.
+
 ### Si algo falla
 
 | Si pasa esto | Haz esto |
 |---|---|
 | El tablero dice «Desconectada» | Revisa el cable USB. Luego corre `starlight estado`. |
+| Instalaste la guardia y el tablero no abre | Corre `starlight guardia estado` y mira las últimas líneas de `~/.starlight/guardia.log`. Sin la Starlight conectada, el servidor no corre: es lo esperado. |
 | La Starlight dejó de responder | Detén el servidor con Ctrl + C y arráncalo otra vez. Si sigue igual, desconecta y conecta el USB. |
 | `pip` falla con un error de certificados | Tu antivirus revisa las conexiones seguras (pasa con Avast). Define la variable `PIP_USE_FEATURE=truststore` y repite. |
 | El volumen subió muchísimo | Activaste el modo computador. Baja el volumen y desconecta y conecta el USB. |
@@ -126,7 +149,7 @@ El perfil **Claude Code** convierte la Starlight en el tablero de tus sesiones. 
 
 | La base | Qué significa |
 |---|---|
-| Respira | Claude trabaja. Respira más rápido mientras más sesiones trabajen: cada 4 s con una, 3 s con dos, 2,2 s con tres y 1,6 s con cuatro o más. |
+| Respira | Claude trabaja. Respira más rápido mientras más sesiones trabajen, hasta las 8 de los pads: cada 4 s con una, 2,4 s con cuatro y 1,4 s con ocho. |
 | Titila | Una sesión te necesita: pide permiso, te hace una pregunta o quiere que apruebes un plan. Titila más rápido si son varias. |
 | Fija y brillante | Estás respondiendo desde los pads. |
 | Fija, a media luz | Terminó y espera tu siguiente mensaje. |
@@ -143,11 +166,13 @@ Con varias sesiones, la base muestra la más urgente. El color, la intensidad y 
   |---|---|
   | Titila rápido | Te necesita ya: una pregunta, un permiso o un error |
   | Titila lento | Terminó su turno y espera tu mensaje, y no has ido a verla |
-  | Fijo | Abierta: trabajando, o terminada que ya viste |
-  | Apagado | No hay sesión |
+  | Fijo | Trabajando |
+  | Apagado | Quieta (terminó y ya la viste, o está inactiva), o no hay sesión. Al tocarlo, igual te lleva a su sesión |
+
+  Un subagente no ocupa pad, y una sesión que pasa a segundo plano conserva el suyo.
 
   «Ir a verla» cuenta igual con su pad, con PFL B, con el mouse o con el teclado: mientras haya sesiones terminadas sin ver, el servidor mira cada segundo qué terminal tiene el foco en Wave. Al tocar un pad, Wave te lleva a su terminal. Si te necesita, los pads pasan a Responder.
-- **Responder (Loop).** Lo que esa sesión tiene en pantalla. Si es una pregunta, hay un pad por opción y titila la que Claude recomienda. Si es un permiso: Sí en el pad 1, «Sí, no volver a preguntar» en el 2 y No en el 8, lejos del Sí. Ninguna opción de permiso titila: el control no te empuja a aprobar. Tocar una opción responde y vuelve a Sesiones. Si respondes con el teclado o cancelas, también vuelve sola.
+- **Responder (Loop).** Lo que esa sesión tiene en pantalla. Si es una pregunta, hay un pad por opción y titila la recomendada. Si es un permiso: Sí en el pad 1 de A, «Sí, no volver a preguntar» en el 2 de A y No en el pad 4 de B, lejos del Sí. Ninguna opción de permiso titila: el control no te empuja a aprobar. Tocar una opción responde y vuelve a Sesiones. Si respondes con el teclado o cancelas, también vuelve sola.
 
 Presionar Hot Cue o Loop en el aparato también cambia de vista.
 
@@ -157,13 +182,13 @@ Presionar Hot Cue o Loop en el aparato también cambia de vista.
 |---|---|---|
 | Play B | Titila si alguna sesión te necesita | Te lleva a la que más lleva esperando |
 | PFL B | Fijo si alguna terminó y no la has visto | Te lleva a la última que terminó |
-| Cue A y Cue B | Fijo si algo trabaja o si estás respondiendo | Esc (Shift + Cue A: Ctrl+C) |
-| Sync A | Fijo si hay sesiones | Shift+Tab: cambia el modo de Claude |
-| Play A | Fijo si hay que confirmar | Enter |
+| Cue A y Cue B | Fijo si la sesión actual trabaja o te pregunta, o si estás respondiendo | Esc a la sesión actual (Shift + Cue A: Ctrl+C) |
+| Sync A | Fijo si hay sesiones | Shift+Tab a la sesión actual: cambia el modo de Claude |
+| Play A | Fijo si hay que confirmar | Enter a la sesión actual |
 
 Los botones y los pads titilan a su propio ritmo, aparte de la base: un ciclo cada 0,8 s el rápido y cada 2 s el lento. Se cambian con las claves `"titileo"` y `"titileo_lento"` del perfil (segundos), o en vivo con `starlight ritmo botones 0.5` y `starlight ritmo botones_lento 3`.
 
-Las teclas van a la ventana que tienes al frente. En Responder van a la sesión que estás respondiendo, porque es la única que el control conoce con certeza: si cambias de sesión con el mouse, el control no se entera.
+**Las teclas van a la sesión actual.** Si estás en Wave, es la sesión de la terminal enfocada: se lee al presionar, así que si cambias de sesión con el mouse, la tecla la sigue. Si estás en otra aplicación, es la última sesión que usaste (con un pad o con el foco en Wave): Wave pasa al frente, salta a esa terminal y recibe la tecla. En Responder, es la sesión que estás respondiendo. Sin sesión actual, la tecla va a la ventana del frente.
 
 En el editor, estas son las acciones «Claude: sesión u opción», «Claude: ir a una sesión» y «Claude: tecla». Úsalas en tus propios perfiles.
 
@@ -208,6 +233,12 @@ En el tablero, abre **Casa**:
 
 Después, en un perfil, la acción **«Luces de la casa»** prende, apaga o cambia el color de una luz, o activa una escena. Con una perilla mueves el brillo.
 
+Una perilla también puede **recorrer las escenas** de una habitación o zona de Hue. Abajo del todo, las luces quedan como estaban antes de moverla. Al subirla, pasa por las escenas guardadas, una tras otra, en el orden del puente. Al volver abajo, las luces vuelven a como estaban. Si quieres solo algunas escenas, o en otro orden, agrega a la acción `"escenas": ["escena:<habitación>:<id>", …]` en el archivo del perfil.
+
+Una perilla también puede cambiar el **tono** de una luz, por ejemplo con Shift. Si la luz está en blanco, va de cálida (abajo) a fría (arriba); si está en color, recorre los colores. Con la opción «Con la luz de Bass/Filter prendida: Cambia la saturación», al presionar Bass/Filter su luz se prende y la misma perilla cambia cuánto color tiene (abajo, casi blanca; si estaba en blanco, pasa a color). Si la misma perilla mueve el brillo sin Shift, al soltar Shift el brillo no salta: la perilla lo vuelve a mover cuando pasa por donde lo dejaste, como en los programas de DJ. Para un botón está **«Blanco o color»**: pasa la luz de blanco a color y de vuelta, con el último tono que tenía en cada modo.
+
+Si una perilla maneja luces de la casa, en el editor elige **Perillas: No leerlas**. Así las luces cambian solo cuando mueves la perilla, y no al activar el perfil ni al conectar la Starlight.
+
 Todo pasa dentro de tu red. La conexión se guarda solo en tu equipo, en `~/.starlight/casa.json`, y la página nunca vuelve a mostrar el token. Si Hue Sync está sincronizando un área, esas luces no responden hasta que la pauses.
 
 ### Desde la terminal
@@ -224,6 +255,9 @@ starlight modo A fx                     # modo de los pads: hotcue, loop, fx, sa
 starlight perfil navegar                # cambia de perfil
 starlight midi 91 07 7F                 # un mensaje MIDI a mano
 starlight estado                        # todo lo que sabe el servidor
+starlight guardia instalar              # el servidor arranca solo con la Starlight conectada (Windows)
+starlight guardia estado                # si la guardia está instalada y corriendo
+starlight guardia quitar                # deja de arrancarlo solo
 ```
 
 MIDI es el idioma en que la Starlight y el computador se hablan. Cada mensaje son 3 números en hexadecimal: `91 07 7F` prende la luz de Play A.
@@ -357,6 +391,7 @@ El aparato responde con el mismo encabezado y tipo `03`, seguido del parámetro,
 - **Un color fijo de la base hay que reenviarlo.** Respirando (el servidor lo reenvía 50 veces por segundo) el color siempre se veía bien; fijo, a veces se veía distinto. Desde que el servidor reenvía el color fijo cada medio segundo, ya no cambia (2026-11-11). No sabemos qué hace el firmware para cambiarlo.
 - **Wave: `wsh focusblock` no cruza pestañas.** Solo enfoca bloques de la pestaña de quien lo llama («Block not found in tab»), porque en Wave cada pestaña es una vista aparte. Los atajos sí cruzan: Alt + N cambia a la pestaña N y Ctrl + Shift + N enfoca el bloque N (leído del código de Wave 0.14.5). La base de datos de Wave guarda la pestaña activa y el bloque con foco al instante (unos 140 ms después del atajo).
 - **Bajar la intensidad cambia el tono.** La base tiene 7 bits por canal: a poca luz, los canales débiles se redondean a cero antes que el fuerte. Para que un color se vea igual a varias intensidades, usa las que mantienen la proporción entre canales.
+- **Claude Code en segundo plano cambia el número de la sesión.** Desde la versión 2.1.32x, cuando una sesión pasa a segundo plano (o la retomas), sigue con otro `session_id`, y su historial viejo termina en un registro `continued-in` con el número nuevo. El servidor lo lee y le pasa el pad y la terminal a la sesión nueva; si no, quedaba prendido un pad de una sesión que ya no existe. Los subagentes no crean sesión propia: sus eventos llegan con el `session_id` de quien los lanzó, más `agent_id` y `agent_type`. Nunca ocupan un pad, y solo cambian su sesión cuando te necesitan. Las sesiones en segundo plano heredan `WAVETERM_BLOCKID` de la terminal que arrancó el proceso de fondo de Claude Code, no de la terminal donde las ves; por eso su pad puede llevarte a otra terminal (por resolver).
 - **Shift + Bass/Filter no cambia las perillas.** Sin Shift, Bass/Filter pasa las perillas de «bajos» (`B1`/`B2 02`) a «filtro» (`01`). Con Shift sostenido no las cambia; por eso el servidor usa ese atajo para volver al perfil anterior.
 - **La tarjeta de sonido** tiene 4 canales de salida: 1-2 para los parlantes y 3-4 para los audífonos. Windows manda el sonido normal solo a 1-2. No tiene entrada.
 - **Avast Web Shield** a veces corta las respuestas de servidores locales. El servidor lo evita con conexiones persistentes. Si otra herramienta local falla igual, agrega `127.0.0.1` a las excepciones del Web Shield.
@@ -387,6 +422,7 @@ starlight/
   wave.py           ir a una terminal de Wave en cualquier pestaña, y confirmarlo
   casa.py           Home Assistant y Philips Hue
   cli.py            los comandos starlight …
+  guardia.py        arranca el servidor solo mientras la Starlight está conectada
   web/              el tablero, el editor, Casa y Pruebas
 scripts/            hooks para Claude Code y Wave (wave_hook.sh, vigilante.sh) y el show de luces
 prototipos/         las primeras versiones, como referencia

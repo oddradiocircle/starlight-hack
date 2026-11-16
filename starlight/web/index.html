@@ -182,7 +182,7 @@ body.apagado .consola .bloque:not(.ultimo) { opacity: .4; filter: grayscale(1); 
       <div class="fila"><span class="etiqueta">Efecto</span>
         <div class="seg" id="seg-efecto" role="group" aria-label="Efecto de la base">
           <button data-v="fijo" aria-pressed="true">Fijo</button>
-          <button data-v="parpadeo" aria-pressed="false">Parpadea</button>
+          <button data-v="parpadeo" aria-pressed="false">Titila</button>
           <button data-v="respira" aria-pressed="false">Respira</button>
         </div>
       </div>
@@ -192,7 +192,7 @@ body.apagado .consola .bloque:not(.ultimo) { opacity: .4; filter: grayscale(1); 
           <button data-v="todos" aria-pressed="false">Libre</button>
         </div>
       </div>
-      <div class="fila fila-velocidad" id="fila-velocidad" hidden><label class="etiqueta" for="velocidad">Velocidad</label>
+      <div class="fila fila-velocidad" id="fila-velocidad" hidden><label class="etiqueta" for="velocidad">Ritmo</label>
         <input type="range" id="velocidad" min="0" max="100" value="50"><output id="velocidad-v"></output>
       </div>
       <div class="paleta" id="paleta" role="group" aria-label="Paleta de 12 colores"></div>
@@ -513,7 +513,7 @@ const RANGO_RITMO = { parpadeo: [2.0, 0.12], respira: [6.0, 0.6] };   // segundo
 let ritmo = { parpadeo: 1.0, respira: 2.4 }, ultimoRitmo = 0;
 const aSegundos = (ef, x) => { const [a, b] = RANGO_RITMO[ef]; return a * Math.pow(b / a, x / 100); };
 const aControl = (ef, s) => { const [a, b] = RANGO_RITMO[ef]; return Math.round(100 * Math.log(s / a) / Math.log(b / a)); };
-const textoRitmo = (ef, s) => ef === 'parpadeo' ? `${(1 / s).toFixed(1).replace('.', ',')} veces por segundo` : `una cada ${s.toFixed(1).replace('.', ',')} s`;
+const textoRitmo = (ef, s) => `una cada ${s.toFixed(s < 1 ? 2 : 1).replace('.', ',')} s`;  // una sola unidad para todo ritmo
 function pintarRitmo() {
   const ef = efectoElegido, fila = $('#fila-velocidad');
   fila.hidden = !(ef in RANGO_RITMO);

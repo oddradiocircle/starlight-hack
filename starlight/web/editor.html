@@ -73,9 +73,36 @@ section h2 { margin: 0 0 14px; font-size: 13px; font-weight: 650; letter-spacing
 .resumen .q.tapado > :first-child { text-decoration: line-through; }
 .resumen-vacio { margin: 0; font-size: 13px; color: var(--callado); }
 
+/* momentos: el dibujo se pinta como se verá la Starlight en cada momento de Claude Code */
+.momentos { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 12px; margin: 2px 0 12px; }
+.momentos .etq { font-size: 12px; color: var(--callado); }
+.momento-texto { margin: 10px 0 0; font-size: 13px; line-height: 1.45; color: var(--tinta-2); min-height: 1.45em; }
+
+/* acciones de Claude: cuándo se prende su luz */
+.luz-claude { display: inline-flex; align-items: center; gap: 8px; font-size: 13px; color: var(--tinta-2); }
+.luz-claude .punto { width: 8px; height: 8px; border-radius: 50%; background: var(--acento); flex: none; }
+.pad-sesion { margin: 2px 0 12px; font-size: 13.5px; line-height: 1.5; color: var(--tinta-2); max-width: 62ch; }
+.pad-sesion strong { color: var(--tinta); font-weight: 650; }
+
+/* Claude Code: la leyenda de los pads, con pads pequeños que titilan como en el aparato */
+.leyenda { display: grid; gap: 10px; margin: 14px 0 2px; padding: 14px 16px; border-radius: 12px; background: var(--fondo); }
+.leyenda[hidden] { display: none; }
+.leyenda .vista { display: grid; grid-template-columns: 150px minmax(0, 1fr); gap: 6px 14px; align-items: center; }
+.leyenda .vista > b { font-size: 13px; font-weight: 600; }
+.leyenda .vista > b small { display: block; font-size: 11.5px; font-weight: 450; color: var(--callado); margin-top: 1px; }
+.leyenda .senales { display: flex; flex-wrap: wrap; gap: 6px 16px; font-size: 12.5px; color: var(--tinta-2); }
+.senal { display: inline-flex; align-items: center; gap: 7px; white-space: nowrap; }
+.chip-pad { width: 14px; height: 14px; border-radius: 3px; border: 1.5px solid var(--linea); background: var(--placa-2); flex: none; }
+.chip-pad.prendido { background: var(--acento); border-color: var(--acento); }
+.chip-pad.rapido { animation: chip-titila var(--ciclo, .8s) steps(1, end) infinite; }
+.chip-pad.lento { animation: chip-titila var(--ciclo-lento, 2s) steps(1, end) infinite; }
+@keyframes chip-titila { 50% { background: var(--placa-2); border-color: var(--linea); } }
+@media (prefers-reduced-motion: reduce) { .chip-pad.rapido, .chip-pad.lento { animation: none; } }
+.ritmos { display: flex; flex-wrap: wrap; gap: 8px 24px; }
+.fila .leyenda { flex: 1 1 100%; }
+
 /* Claude Code */
-.estados { display: grid; gap: 12px; }
-.estados { gap: 18px; }
+.estados { display: grid; gap: 18px; }
 .estado-fila { display: grid; grid-template-columns: 88px minmax(0, 1fr); gap: 10px 14px; align-items: start; }
 .estado-fila .n { font-size: 13px; padding-top: 5px; }
 .estado-fila .titilan { grid-column: 2; display: flex; flex-wrap: wrap; gap: 8px; align-items: center; }
@@ -88,6 +115,7 @@ section h2 { margin: 0 0 14px; font-size: 13px; font-weight: 650; letter-spacing
 .mini.oculta { opacity: 0; transform: translateY(12px); pointer-events: none; }
 .mini .cabeza-mini { display: flex; align-items: center; gap: 10px; margin-bottom: 8px; }
 .mini .cabeza-mini strong { font-size: 12.5px; font-weight: 650; white-space: nowrap; }
+.mini .momento-mini { font-size: 12.5px; color: var(--tinta-2); }
 .mini .cabeza-mini .seg { flex-wrap: nowrap; }
 .mini .cabeza-mini .seg { margin-left: auto; }
 .mini .seg button { padding: 3px 8px; font-size: 12px; }
@@ -117,6 +145,9 @@ section h2 { margin: 0 0 14px; font-size: 13px; font-weight: 650; letter-spacing
   .fila > .etiqueta { width: 100%; }
   .estado-fila { grid-template-columns: 1fr; }
   .estado-fila .titilan { grid-column: 1; }
+  .leyenda .vista { grid-template-columns: 1fr; }
+  .fila { grid-template-columns: 1fr; gap: 6px; }
+  .fila > .etiqueta { padding-top: 0; }
   .resumen li { grid-template-columns: 1fr; gap: 2px; }
   .pie .derecha { margin-left: 0; }
 }
@@ -151,6 +182,29 @@ const conToken = p => TOKEN ? `${p}${p.includes('?') ? '&' : '?'}token=${encodeU
 const ESTADOS = { trabajando: 'Trabajando', esperando: 'Te necesita', listo: 'Terminó', inactivo: 'Inactiva', error: 'Error' };
 const POR_DEFECTO = { trabajando: { color: 'celeste', efecto: 'respira' }, esperando: { color: 'naranja', efecto: 'parpadeo' },
   listo: { color: 'verde', efecto: 'fijo' }, inactivo: { color: 'indigo', efecto: 'fijo' }, error: { color: 'rojo', efecto: 'parpadeo' } };
+
+// Momentos de Claude Code: el dibujo se pinta como se verá la Starlight, con un ejemplo de sesiones.
+// Las reglas son las del piloto (starlight/piloto.py): cada luz prendida es algo que sirve ahora.
+const MOMENTOS = [['trabajando', 'Trabajando'], ['esperando', 'Te necesita'], ['respondes', 'Respondes'], ['listo', 'Terminó'],
+  ['inactivo', 'Inactiva'], ['error', 'Error'], ['nada', 'Sin sesiones']];
+const ESCENAS = {  // tres sesiones en los pads 1, 2 y 3: [estado, ¿ya la viste?]; foco: la sesión en foco
+  trabajando: { texto: 'Las sesiones 1 y 2 trabajan; la 3 terminó y ya la viste. Estás en la 1.',
+    sesiones: [['trabajando'], ['trabajando'], ['listo', true]], foco: 1 },
+  esperando: { texto: 'La sesión 2 te hizo una pregunta. La 1 trabaja y está en foco; la 3 terminó y ya la viste.',
+    sesiones: [['trabajando'], ['esperando'], ['listo', true]], foco: 1 },
+  respondes: { texto: 'Fuiste a la sesión 2: sus tres opciones están en los pads y titila la recomendada.',
+    sesiones: [['trabajando'], ['esperando'], ['listo', true]], foco: 2, responder: { opciones: 3, recomendada: 2 } },
+  listo: { texto: 'La sesión 1 terminó y todavía no la has visto. La 2 también terminó y estás en ella; la 3 está inactiva.',
+    sesiones: [['listo', false], ['listo', true], ['inactivo', true]], foco: 2 },
+  inactivo: { texto: 'Las tres sesiones llevan un rato sin que les escribas. Estás en la 1.',
+    sesiones: [['inactivo', true], ['inactivo', true], ['inactivo', true]], foco: 1 },
+  error: { texto: 'La sesión 2 tuvo un error. La 1 trabaja y está en foco; la 3 terminó y ya la viste.',
+    sesiones: [['trabajando'], ['error'], ['listo', true]], foco: 1 },
+  nada: { texto: 'No hay sesiones abiertas.', sesiones: [], foco: null },
+};
+let momento = new URLSearchParams(location.search).get('momento');
+if (!ESCENAS[momento]) momento = 'esperando';
+let estadoProbado = null;  // al pasar sobre un estado de la base, el dibujo muestra ese momento
 
 let cat = null, perfiles = { activo: null, perfiles: [] };
 let actual = null;      // clave del perfil abierto (null: uno nuevo sin guardar)
@@ -222,10 +276,10 @@ function textoEscena(e) {
     if (e.base.modo === 'auto') partes.push('base en show normal');
     else {
       const l = e.base.izq || e.base.der;
-      if (l) partes.push(`base ${l.efecto === 'fijo' ? 'fija' : l.efecto === 'parpadeo' ? 'que parpadea' : 'que respira'}`);
+      if (l) partes.push(`base ${l.efecto === 'fijo' ? 'fija' : l.efecto === 'parpadeo' ? 'que titila' : 'que respira'}`);
     }
   }
-  if (typeof e.brillo === 'number') partes.push(`brillo ${Math.round(e.brillo * 100)} %`);
+  if (typeof e.brillo === 'number') partes.push(`intensidad ${Math.round(e.brillo * 100)} %`);
   const n = Object.keys(e.luces || {}).length;
   partes.push(n ? `${n} ${n === 1 ? 'luz' : 'luces'}` : 'luces apagadas');
   if (e.modos && Object.keys(e.modos).length) partes.push('modos de los pads');
@@ -284,7 +338,7 @@ function pintarEditor() {
   }
   if (!esPython()) {
     alActivar.push(fila('Perillas', seg([[true, 'Leerlas'], [false, 'No leerlas']], def.leer_perillas !== false, v => { def.leer_perillas = v; cambiado(); }, 'Leer perillas al activar', true),
-      el('span', { className: 'ayuda', textContent: 'Leerlas ajusta el perfil a cómo están. No las leas si una perilla cambia algo afuera, como el volumen de Windows.' })));
+      el('span', { className: 'ayuda', textContent: 'Leerlas ajusta el perfil a cómo están, al activarlo y al conectar la Starlight. No las leas si una perilla cambia algo afuera, como el volumen de Windows o las luces de tu casa.' })));
   }
   partes.push(seccion('Al activar', ...alActivar));
 
@@ -294,8 +348,13 @@ function pintarEditor() {
   const svg = document.createElementNS('http://www.w3.org/2000/svg', 'svg');
   svg.id = 'dibujo'; svg.setAttribute('viewBox', '0 0 1200 372'); svg.setAttribute('role', 'group'); svg.setAttribute('aria-label', 'Controles de la Starlight');
   const zona = el('div', { className: 'zona-panel', id: 'zona-panel' });
+  // con Claude Code: el dibujo se pinta como se verá la Starlight en cada momento
+  const conClaude = tieneClaude();
+  const momentos = conClaude ? el('div', { className: 'momentos' }, el('span', { className: 'etq', textContent: 'Así se ve' }), selectorMomento(false)) : null;
+  const textoMomento = conClaude ? el('p', { className: 'momento-texto', id: 'momento-texto' }) : null;
   partes.push(el('section', {}, el('div', { className: 'cabeza-controles' }, el('h2', { textContent: 'Controles' }),
-    el('span', { className: 'derecha' }, el('span', { className: 'pista', textContent: 'Toca un control en el dibujo' }), elegir)), svg, zona));
+    el('span', { className: 'derecha' }, el('span', { className: 'pista', textContent: 'Toca un control en el dibujo' }), elegir)),
+    momentos, svg, textoMomento, conClaude ? leyendaPads() : null, zona));
 
   // todo el perfil
   partes.push(seccion(esPython() ? 'Lo que hace' : 'Todo el perfil', el('ul', { className: 'resumen', id: 'resumen' })));
@@ -340,21 +399,62 @@ function pintarEditor() {
   pintarDibujo(); pintarPanel(); pintarResumen();
 }
 
+// Repinta todo el editor sin perder dónde estabas (cuando cambia la forma de la página)
+// Qué dice cada pad, con pads pequeños que titilan como en el aparato. Va bajo el dibujo.
+function leyendaPads() {
+  const senal = (clase, texto) => el('span', { className: 'senal' }, el('span', { className: 'chip-pad ' + clase }), texto);
+  const l = el('div', { className: 'leyenda', id: 'leyenda-pads' },
+    el('div', { className: 'vista' }, el('b', {}, 'Hot Cue', el('small', { textContent: 'tus sesiones' })),
+      el('div', { className: 'senales' }, senal('prendido rapido', 'Titila rápido: te necesita'),
+        senal('prendido lento', 'Titila lento: terminó y no la has visto'), senal('prendido', 'Fijo: trabajando'), senal('', 'Apagado: quieta, o no hay sesión'))),
+    el('div', { className: 'vista' }, el('b', {}, 'Loop', el('small', { textContent: 'al responder' })),
+      el('div', { className: 'senales' }, senal('prendido', 'Fijo: una opción'), senal('prendido rapido', 'Titila: la recomendada'),
+        el('span', { className: 'senal', textContent: 'En un permiso, el No va en el pad 4 de B, lejos del Sí.' }))));
+  l.hidden = !Asignar.padsSonSesiones(def.asignaciones);
+  return l;
+}
+
+function repintarTodo() { const y = window.scrollY; pintarEditor(); window.scrollTo(0, y); }
+
 function seccionClaude() {
   const tiene = Object.keys(def.estados || {}).length > 0;
+  const piloto = def.asignaciones.some(a => String(a.accion && a.accion.tipo).startsWith('claude_'));
+  const unidad = Asignar.padsSonSesiones(def.asignaciones);
+
+  // los pads: tus sesiones, como una sola pieza
+  const enPads = seg([[true, 'Tus sesiones'], [false, 'No']], unidad, v => {
+    def.asignaciones = def.asignaciones.filter(a => !Asignar.PADS.includes(a.control) || (!v && a.accion.tipo !== 'claude_pad'));
+    if (v) Asignar.PADS.forEach((c, i) => def.asignaciones.push({ control: c, al: 'presionar', shift: null, accion: { tipo: 'claude_pad', valor: i + 1 } }));
+    cambiado(); repintarTodo();
+  }, 'Los pads muestran tus sesiones', true);
+
+  // el ritmo del titileo de botones y pads: rápido (te necesita) y lento (terminó)
+  const segundos = s => `una cada ${String(Math.round(s * 10) / 10).replace('.', ',')} s`;
+  const ritmo = (clave, etiqueta, min, max, porDefecto) => {
+    const s = def[clave] || porDefecto;
+    return Asignar.deslizador(etiqueta, min * 10, max * 10, Math.round(s * 10), segundos(s), x => {
+      def[clave] = x / 10; ponerRitmos(); cambiado(); return segundos(x / 10);
+    });
+  };
+  const ritmos = piloto ? el('div', { className: 'ritmos' }, ritmo('titileo', 'Rápido', 0.3, 1.6, 0.8), ritmo('titileo_lento', 'Lento', 1, 4, 2)) : null;
+
+  // la base: un color por estado
+  const enBase = seg([[true, 'Mostrarlo'], [false, 'No']], tiene, v => {
+    def.estados = v ? Object.fromEntries(Object.entries(POR_DEFECTO).map(([k, x]) => [k, { ...x }])) : {};
+    cambiado(); repintarTodo();
+  }, 'Mostrar el estado de Claude Code en la base', true);
   const tabla = el('div', { className: 'estados' });
-  const pintarTabla = () => {
-    tabla.replaceChildren();
-    if (!Object.keys(def.estados || {}).length) return;
+  if (tiene) {
     const conLuz = new Set(cat.con_luz);
     const candidatos = [...new Set(def.asignaciones.map(a => a.control).filter(c => conLuz.has(c) || c.includes('.pad')))].sort();
     for (const [k, t] of Object.entries(ESTADOS)) {
       const v = def.estados[k] || (def.estados[k] = { ...POR_DEFECTO[k] });
       const filaE = el('div', { className: 'estado-fila' }, el('span', { className: 'n', textContent: t }), Asignar.colorBase(v, cambiado));
-      const simular = () => { vista = k; pintarMini(); }, volver = () => { vista = vistaFija; pintarMini(); };
-      filaE.addEventListener('mouseenter', simular); filaE.addEventListener('mouseleave', volver);
-      filaE.addEventListener('focusin', simular); filaE.addEventListener('focusout', volver);
-      if (k === 'esperando' && candidatos.length) {
+      const probar = () => { estadoProbado = k; pintarDibujo(); }, volver = () => { estadoProbado = null; pintarDibujo(); };
+      filaE.addEventListener('mouseenter', probar); filaE.addEventListener('mouseleave', volver);
+      filaE.addEventListener('focusin', probar); filaE.addEventListener('focusout', volver);
+      // perfiles sin acciones de Claude: qué botones titilan cuando te necesita (las de Claude se prenden solas)
+      if (k === 'esperando' && !piloto && candidatos.length) {
         const fichas = el('div', { className: 'fichas' });
         for (const c of candidatos) {
           const f = el('button', { type: 'button', className: 'ficha', textContent: StarlightDibujo.nombreControl(c) });
@@ -369,18 +469,16 @@ function seccionClaude() {
       }
       tabla.append(filaE);
     }
-  };
-  const interruptor = seg([[true, 'Mostrarlo'], [false, 'No']], tiene, v => {
-    def.estados = v ? Object.fromEntries(Object.entries(POR_DEFECTO).map(([k, x]) => [k, { ...x, ...(k === 'esperando' ? { titilar: [] } : {}) }])) : {};
-    cambiado(); pintarTabla();
-  }, 'Mostrar el estado de Claude Code', true);
-  pintarTabla();
-  const enPads = seg([[null, 'No'], ['hotcue', 'Hot Cue'], ['loop', 'Loop'], ['fx', 'FX'], ['sampler', 'Sampler']],
-    def.sesiones_en === undefined ? null : def.sesiones_en, v => { def.sesiones_en = v; cambiado(); }, 'Modo de pads de las sesiones', true);
-  return seccion('Claude Code', fila('En la base', interruptor,
-    el('span', { className: 'ayuda', textContent: 'Con varias sesiones abiertas, la base muestra la más urgente.' })),
-    fila('En los pads', enPads, el('span', { className: 'ayuda', textContent: 'En ese modo, los 8 pads son tus sesiones: encendido, abierta; titila, te necesita.' })),
+  }
+
+  const s = seccion('Sesiones',
+    fila('Los pads', enPads, el('span', { className: 'ayuda', textContent: unidad
+      ? 'Tocar el pad de una sesión te lleva a ella en Wave. Lo que dice cada luz está bajo el dibujo.' : 'Encenderlo reemplaza lo que tengan los 8 pads.' })),
+    ritmos ? fila('Ritmo', ritmos) : null,
+    fila('La base', enBase, el('span', { className: 'ayuda', textContent: 'Con varias sesiones, la base muestra la más urgente.' })),
     tabla);
+  s.id = 'claude';
+  return s;
 }
 
 // ------------------------------------------------------------------ dibujo, panel y resumen
@@ -410,43 +508,123 @@ function pintarFranja(d, v) {
     }
   }
 }
+// ¿El perfil muestra Claude Code? (estados en la base o acciones de Claude)
+const tieneClaude = () => !esPython() && def && (Object.keys(def.estados || {}).length > 0
+  || def.asignaciones.some(a => String(a.accion && a.accion.tipo).startsWith('claude_')));
+
+// Cómo se ve la Starlight en un momento: { base, luces: pieza -> 'fijo' | 'titila' | 'lento', texto }
+function simular(m) {
+  const e = ESCENAS[m], luces = new Map(), conLuz = new Set(cat.con_luz);
+  const ses = e.sesiones.map(([estado, visto], i) => ({ puesto: i + 1, estado, visto: visto !== false }));
+  const sinVer = s => (s.estado === 'listo' || s.estado === 'inactivo') && !s.visto;
+  const foco = ses.find(s => s.puesto === e.foco);
+  const resp = e.responder;
+  for (const a of def.asignaciones) {
+    if (!a.control || a.shift === true) continue;
+    const t = a.accion.tipo, v = a.accion.valor;
+    let ef = null;
+    if (t === 'claude_pad') {
+      const n = Number(v);
+      if (resp) ef = n <= resp.opciones ? (n === resp.recomendada ? 'titila' : 'fijo') : null;
+      else {
+        const s = ses.find(x => x.puesto === n);
+        // D40: fijo = trabajando; apagado = quieta (terminó y ya la viste, o inactiva)
+        ef = !s ? null : s.estado === 'esperando' || s.estado === 'error' ? 'titila' : sinVer(s) ? 'lento'
+          : s.estado === 'trabajando' ? 'fijo' : null;
+      }
+    } else if (t === 'claude_ir') {
+      ef = v === 'terminada' ? (ses.some(sinVer) ? 'fijo' : null)
+        : (ses.some(s => s.estado === 'esperando' && !(resp && s.puesto === e.foco)) ? 'titila' : null);
+    } else if (t === 'claude_tecla') {
+      const regla = (v || {}).luz;
+      const sirve = regla === 'interrumpir' ? (resp || (foco ? ['trabajando', 'esperando'].includes(foco.estado) : ses.some(s => s.estado === 'trabajando')))
+        : regla === 'sesion' ? ses.length > 0 : false;
+      ef = sirve ? 'fijo' : null;
+    } else if (t !== 'luz' && a_luz(a.control, conLuz)) ef = 'fijo';  // lo que el perfil prende al activarse
+    const p = Asignar.pieza(a.control);
+    if (ef && !luces.has(p)) luces.set(p, ef);
+  }
+  if (Asignar.padsSonSesiones(def.asignaciones)) for (const d of 'AB') luces.set(`${d}.modo.${resp ? 'loop' : 'hotcue'}`, 'fijo');
+  // la base: el estado más urgente (te necesita > error > trabajando > terminó > inactiva); al responder, fija
+  const urgente = ['esperando', 'error', 'trabajando', 'listo', 'inactivo'].find(k => ses.some(s => s.estado === k));
+  let base = urgente && (def.estados || {})[urgente] ? (def.estados || {})[urgente] : def.color;
+  if (resp && base !== def.color) base = { ...base, efecto: 'fijo' };
+  if (base && Array.isArray(base.ciclo)) {  // un ritmo por cantidad de sesiones en ese estado
+    const n = Math.max(1, ses.filter(s => s.estado === urgente).length);
+    base = { ...base, ciclo: base.ciclo[Math.min(n, base.ciclo.length) - 1] };
+  }
+  return { base, luces, texto: e.texto };
+}
+function aplicarLuces(d, luces) {
+  const l = [...(luces || new Map())];
+  d.marcar('encendida', new Set(l.map(([k]) => k)));
+  d.marcar('titila', new Set(l.filter(([, e]) => e !== 'fijo').map(([k]) => k)));
+  d.marcar('lento', new Set(l.filter(([, e]) => e === 'lento').map(([k]) => k)));
+}
+// El ritmo del titileo del perfil, para el dibujo y la leyenda
+function ponerRitmos() {
+  const r = document.documentElement.style;
+  r.setProperty('--ciclo', `${def && def.titileo || 0.8}s`);
+  r.setProperty('--ciclo-lento', `${def && def.titileo_lento || 2}s`);
+}
 function pintarDibujo() {
   if (!dib) return;
-  pintarFranja(dib, !esPython() && def.color);
+  const sim = tieneClaude() ? simular(estadoProbado || momento) : null;
+  pintarFranja(dib, sim ? sim.base : (!esPython() && def.color));
+  aplicarLuces(dib, sim && sim.luces);
   dib.marcar('asignado', Asignar.asignados(asignaciones(), info.manejadores, dib.ids));
   pintarMini();
   dib.marcar('elegido', new Set(elegido ? [Asignar.pieza(elegido)] : []));
+  const t = $('#momento-texto'); if (t) t.textContent = sim ? sim.texto : '';
+  const l = $('#leyenda-pads'); if (l) l.hidden = !Asignar.padsSonSesiones(def.asignaciones);
+  if (!esPython()) ponerRitmos();
+}
+function elegirMomento(m) {
+  momento = m;
+  const url = new URL(location); url.searchParams.set('momento', m); history.replaceState(null, '', url);
+  document.querySelectorAll('.selector-momento').forEach(s => s.querySelectorAll('button').forEach(b =>
+    b.setAttribute('aria-pressed', String(b.dataset.m === m))));
+  pintarDibujo();
+}
+function selectorMomento(chico) {
+  const s = seg(MOMENTOS, momento, elegirMomento, 'Momento de Claude Code', chico);
+  s.classList.add('selector-momento');
+  s.querySelectorAll('button').forEach((b, i) => { b.dataset.m = MOMENTOS[i][0]; });
+  return s;
 }
 // ------------------------------------------------------------------ la Starlight en pequeño
-let mini = null, vista = 'activar', vistaFija = 'activar';
+let mini = null;
 function crearMini(svgGrande) {
   if (mini) { mini.caja.remove(); mini.observador.disconnect(); mini = null; }
   if (esPython()) return;
   const svg = document.createElementNS('http://www.w3.org/2000/svg', 'svg');
   svg.setAttribute('viewBox', '0 0 1200 372'); svg.setAttribute('aria-hidden', 'true');
-  const opciones = [['activar', 'Al activar'], ...Object.entries(ESTADOS)];
-  const elegir = seg(opciones.filter(([k]) => k === 'activar' || Object.keys(def.estados || {}).length), vistaFija,
-    v => { vistaFija = vista = v; pintarMini(); }, 'Qué simular', true);
-  const caja = el('div', { className: 'mini oculta' }, el('div', { className: 'cabeza-mini' }, el('strong', { textContent: 'Así se ve' }), elegir), svg);
+  // con Claude Code, los mismos momentos que arriba del dibujo grande
+  const nombre = tieneClaude() ? el('span', { className: 'momento-mini' }) : null;
+  const caja = el('div', { className: 'mini oculta' }, el('div', { className: 'cabeza-mini' }, el('strong', { textContent: 'Así se ve' }), nombre), svg);
   caja.setAttribute('role', 'region'); caja.setAttribute('aria-label', 'Simulación de la Starlight');
   document.body.append(caja);
   const d = StarlightDibujo.dibujar(svg, {});
   // aparece cuando el dibujo grande sale de la pantalla
   const observador = new IntersectionObserver(([e]) => caja.classList.toggle('oculta', e.isIntersecting), { threshold: 0.15 });
   observador.observe(svgGrande);
-  mini = { caja, d, elegir, observador };
+  mini = { caja, d, nombre, observador };
   pintarMini();
 }
 function pintarMini() {
   if (!mini || esPython()) return;
-  const estado = vista !== 'activar' ? (def.estados || {})[vista] : null;
-  pintarFranja(mini.d, estado || def.color);
-  // las luces que el perfil prende al activarse (los controles con luz que tienen una acción)
+  if (tieneClaude()) {
+    const m = estadoProbado || momento, sim = simular(m);
+    pintarFranja(mini.d, sim.base);
+    aplicarLuces(mini.d, sim.luces);
+    if (mini.nombre) mini.nombre.textContent = Object.fromEntries(MOMENTOS)[m];
+    return;
+  }
+  // sin Claude Code: las luces que el perfil prende al activarse (los controles con luz que tienen una acción)
+  pintarFranja(mini.d, def.color);
   const conLuz = new Set(cat.con_luz);
-  const prendidas = new Set(def.asignaciones.map(a => a.control).filter(c => c && a_luz(c, conLuz)));
-  const titilan = new Set(estado && estado.titilar ? estado.titilar : []);
-  mini.d.marcar('encendida', new Set([...prendidas, ...titilan]));
-  mini.d.marcar('titila', titilan);
+  mini.d.marcar('encendida', new Set(def.asignaciones.map(a => a.control).filter(c => c && a_luz(c, conLuz)).map(Asignar.pieza)));
+  mini.d.marcar('titila', new Set());
 }
 const a_luz = (c, conLuz) => conLuz.has(c) || c.includes('.pad');
 
@@ -454,11 +632,12 @@ function pintarPanel() {
   const zona = $('#zona-panel');
   if (!zona) return;
   if (!elegido) {
-    zona.replaceChildren(el('p', { className: 'vacio', textContent: 'Elige un control para ver lo que hace y cambiarlo. Los que tienen una acción llevan el borde oscuro.' }));
+    zona.replaceChildren(el('p', { className: 'vacio', textContent: 'Elige un control en el dibujo o en «Todo el perfil» para ver lo que hace y cambiarlo. Los que tienen una acción llevan el borde oscuro.' }));
     return;
   }
   panel = Asignar.panel(zona, { control: elegido, asignaciones: asignaciones(), manejadores: info.manejadores || [], tipo: info.tipo,
-    cat, perfiles: perfiles.perfiles, casa, clave: actual, alCambiar: cambiado, alElegir: elegirControl });
+    cat, perfiles: perfiles.perfiles, casa, clave: actual, alCambiar: cambiado, alElegir: elegirControl,
+    alIrClaude: () => { const s = $('#claude'); if (s) s.scrollIntoView({ behavior: 'smooth', block: 'start' }); } });
 }
 function pintarResumen() {
   const ul = $('#resumen');
@@ -467,7 +646,7 @@ function pintarResumen() {
   const orden = c => (dib ? dib.ids.indexOf(Asignar.pieza(c)) : 0);
   const ponerFila = (control, cuerpo, nombre) => {
     const li = el('li', {}, el('span', { className: 'c', textContent: nombre || StarlightDibujo.nombreControl(control) }), cuerpo);
-    li.setAttribute('aria-current', String(control === elegido));
+    li.setAttribute('aria-current', String(control === elegido || (nombre === 'Los 8 pads' && Asignar.PADS.includes(elegido))));
     li.addEventListener('click', () => elegirControl(control));
     filas.push([orden(control), li]);
   };
@@ -478,8 +657,12 @@ function pintarResumen() {
       tapado ? el('small', { textContent: 'lo reemplaza tu cambio' }) : null),
       m.control.endsWith('.pad*') ? `Pads ${m.control[0]}` : null);
   }
+  // los 8 pads como tus sesiones: una sola fila
+  const unidad = !esPython() && Asignar.padsSonSesiones(def.asignaciones);
+  if (unidad) ponerFila('A.pad1', el('span', { className: 'q', textContent: 'Tus sesiones; al responder, sus opciones' }), 'Los 8 pads');
   for (const a of asignaciones()) {
     if (!a.control) continue;
+    if (unidad && a.accion.tipo === 'claude_pad' && Asignar.PADS.includes(a.control)) continue;
     const cuando = Asignar.textoCuando(a, cat);
     ponerFila(a.control, el('span', { className: 'q' }, esPython() ? el('span', { className: 'del', textContent: 'Tuyo' }) : null,
       Asignar.resumen(a, cat, perfiles.perfiles), cuando ? el('small', { textContent: cuando }) : null));

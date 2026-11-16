@@ -5,15 +5,22 @@ Apagada = ahora no hace nada.
 
 Dos vistas, y el modo de pads dice en cuál estás (el aparato solo muestra las luces del modo activo):
 
-    Sesiones  (Hot Cue)  un pad por sesión, siempre en el mismo: fijo = abierta, titila = te necesita.
+    Sesiones  (Hot Cue)  un pad por sesión, siempre en el mismo: fijo = trabajando, titila = te necesita,
+                         titila lento = terminó y no la has visto, apagado = quieta (o no hay sesión).
                          Tocar = ir a su bloque en Wave; si te necesita, pasa a Responder.
     Responder (Loop)     lo que esa sesión tiene en pantalla: opciones fijas, titila la recomendada.
                          Tocar = responder. Al terminar (o si respondes con el teclado, o cancelas)
                          vuelve sola a Sesiones.
 
-Presionar Hot Cue o Loop en el aparato también cambia de vista. Las teclas («Claude: tecla») van a la
-ventana del frente; en Responder van a la sesión que estás respondiendo, que es la única que se sabe
-con certeza (si cambias de sesión con el mouse, el control no se entera).
+Presionar Hot Cue o Loop en el aparato también cambia de vista.
+
+Las teclas («Claude: tecla»: Esc, Ctrl+C, Shift+Tab, Enter) van a la sesión actual:
+    - si Wave está al frente y la terminal enfocada es una sesión, esa (se lee al presionar, así que
+      si cambiaste de sesión con el mouse, la tecla la sigue);
+    - si no, la última sesión que usaste (con un pad o con el foco en Wave): Wave pasa al frente y
+      salta a ella antes de mandar la tecla;
+    - en Responder, la sesión que estás respondiendo.
+Sin sesión actual, la tecla va a la ventana del frente.
 
 Ir a una sesión usa Wave Terminal (starlight/wave.py: Alt + N cambia de pestaña, Ctrl + Shift + N
 enfoca el bloque, y la base de datos de Wave confirma que quedó). scripts/wave_hook.sh le dice al
@@ -39,14 +46,15 @@ def control_de_pad(n: int) -> str:
     return f"A.pad{n}" if n <= 4 else f"B.pad{n - 4}"
 
 
-def efecto_sesion(s: dict) -> str:
+def efecto_sesion(s: dict) -> str | None:
     """Cómo se ve el pad de una sesión. La velocidad del titileo dice la urgencia:
     titila (rápido) = te necesita ya (pregunta, permiso o error); lento = terminó y es tu turno, y no
-    has ido a verla; fijo = abierta (trabajando, o terminada que ya viste)."""
+    has ido a verla; fijo = trabajando; apagado (None) = quieta: terminó y ya la viste, o está inactiva.
+    Un pad apagado igual te lleva a su sesión (D40)."""
     if s["estado"] in ("esperando", "error"):
         return "parpadeo"
-    if s["estado"] in ("listo", "inactivo") and not s.get("visto", True):
-        return "lento"
+    if s["estado"] in ("listo", "inactivo"):
+        return None if s.get("visto", True) else "lento"
     return "fijo"
 
 
@@ -132,7 +140,7 @@ class Piloto:
 
     def tecla(self, teclas: list):
         with self._lock:
-            sid, fin = None, None
+            sid, fin = None, None  # None: la sesión actual, que se decide en el hilo (lee el foco de Wave)
             if self.vista == "responder":  # respondiendo desde los pads: la tecla es para esa sesión
                 sid = self.responder
                 if teclas == ["esc"]:
@@ -140,6 +148,15 @@ class Piloto:
                     self._a_vista("sesiones")
         self._encolar("tecla", sid, list(teclas), fin)
         self.pintar()
+
+    def _destino(self) -> str | None:
+        """La sesión actual: la enfocada en Wave si Wave está al frente; si no, la última que usaste."""
+        enfocada = self.claude.por_bloque(wave.enfocado()) if sistema.WIN else None
+        if enfocada:
+            self.actual = enfocada
+        elif self.actual and not self.claude.sesion(self.actual):
+            self.actual = None
+        return self.actual
 
     def modo(self, deck: str, modo: str):
         """Presionaste un botón de modo de pads: Hot Cue = Sesiones, Loop = Responder."""
@@ -207,7 +224,10 @@ class Piloto:
             esperan = [s for s in r["sesiones"] if s["estado"] == "esperando"]
             otra_espera = any(s for s in esperan if not (self.vista == "responder" and self.responder
                                                          and s["id"] == self.responder[:8]))
-            trabaja = any(s["estado"] == "trabajando" for s in r["sesiones"])
+            actual = next((s for s in r["sesiones"] if self.actual and s["id"] == self.actual[:8]), None)
+            # ¿hay algo que interrumpir? en la sesión actual; si no hay actual, en cualquiera
+            trabaja = (actual["estado"] in ("trabajando", "esperando") if actual
+                       else any(s["estado"] == "trabajando" for s in r["sesiones"]))
             d = ((self.claude.sesion(self.responder) or {}).get("detalle") or {}) if self.vista == "responder" else {}
             for control, acc in p.luces_claude.items():
                 tipo, v = acc["tipo"], acc["valor"]
@@ -273,7 +293,8 @@ class Piloto:
                         sistema.escribir(valor)
                         hecho = True
                 elif que == "tecla":
-                    if sid is None or self._enfocar(sid, para_escribir=True):
+                    destino = sid or self._destino()
+                    if destino is None or self._enfocar(destino, para_escribir=True):
                         sistema.teclas(*valor)
                         hecho = True
                 if hecho and fin and sid:
@@ -303,21 +324,25 @@ class Piloto:
         return ok
 
     def _mirar_wave(self):
-        """Mientras haya sesiones que terminaron y no has visto, mira cada segundo qué terminal tiene
-        el foco en Wave: si es la de una de ellas, ya la viste (su pad deja de titilar lento), llegues
-        con el control, el mouse o el teclado."""
+        """Cada segundo, si Wave está al frente, mira qué terminal tiene el foco:
+        - si es una sesión, pasa a ser la actual (las luces de Cue y Sync hablan de ella);
+        - si es una que terminó y no habías visto, ya la viste (su pad deja de titilar lento).
+        Así cuenta igual llegar con el control, el mouse o el teclado."""
         while True:
             time.sleep(1)
             try:
                 if not sistema.WIN or not self.activo():
                     continue
-                pendientes = self.claude.sin_ver()
-                if not pendientes:
-                    continue
                 foco = wave.enfocado()
-                for sid, bloque in pendientes:
+                sid = self.claude.por_bloque(foco)
+                if not sid:
+                    continue
+                for pendiente, bloque in self.claude.sin_ver():
                     if bloque == foco:
-                        self.claude.marcar_vista(sid)
+                        self.claude.marcar_vista(pendiente)
+                if sid != self.actual:
+                    self.actual = sid
+                    self.pintar()
             except Exception:  # nunca tumbar el hilo
                 pass
 

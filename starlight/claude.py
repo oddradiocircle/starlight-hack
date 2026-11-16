@@ -40,8 +40,9 @@ def leer_hook(crudo: bytes) -> dict:
     De una pregunta (AskUserQuestion) se guardan el texto y las opciones, para mostrarlas y hacer titilar
     tantos pads como opciones haya. Del resto del evento no se guarda nada."""
     texto = crudo.decode("utf-8", "replace")
+    # agent_id y agent_type: el evento viene de un subagente (llega con el session_id de quien lo lanzó)
     campos = ("session_id", "hook_event_name", "notification_type", "tool_name", "cwd", "source", "message", "fin",
-              "bloque")
+              "bloque", "transcript_path", "agent_id", "agent_type")
     try:
         d = json.loads(texto)
     except ValueError:
@@ -64,6 +65,23 @@ def leer_hook(crudo: bytes) -> dict:
 
 
 RECOMENDADA = re.compile(r"\((recommended|recomendad[oa])\)\s*$", re.IGNORECASE)
+CONTINUO = re.compile(r'"continuedInSessionId"\s*:\s*"([0-9a-fA-F-]{36})"')
+
+
+def continuo_en(ruta: str | None) -> str | None:
+    """La sesión en la que «continuó» la de este historial, si Claude Code lo anotó al final. Solo lee
+    los últimos 64 kB y solo busca esa marca. Un historial de WSL (ruta de Linux) no se puede leer: None."""
+    if not ruta:
+        return None
+    try:
+        with open(ruta, "rb") as f:
+            f.seek(0, 2)
+            f.seek(max(0, f.tell() - 65536))
+            cola = f.read().decode("utf-8", "replace")
+    except OSError:
+        return None
+    hallados = CONTINUO.findall(cola)
+    return hallados[-1] if hallados else None
 
 
 def detalle(ev: dict, motivo: str | None) -> dict | None:
@@ -161,10 +179,16 @@ class Sesiones:
                 return {"aplicado": bool(s)}
             if s and n < s["orden"]:
                 return {"aplicado": False, "motivo": "Llegó tarde: ya hay un evento más nuevo."}
+            de_subagente = bool(ev.get("agent_id") or ev.get("agent_type"))
+            creada = False
             if nombre == "SessionEnd":
-                self._s.pop(sid, None)
+                if not de_subagente:
+                    self._s.pop(sid, None)
             elif nombre == "SessionStart":
+                if de_subagente:
+                    return {"aplicado": False, "motivo": "Es un subagente: no ocupa pad."}
                 if not s:
+                    creada = True
                     self._s[sid] = self._nueva(ev, "listo", None, n)
                     self._s[sid]["puesto"] = self._puesto_libre()
                     if sid in self._bloques:
@@ -175,6 +199,9 @@ class Sesiones:
                 estado, motivo = traducir(ev)
                 if estado is None:
                     return {"aplicado": False}
+                if de_subagente and (not s or estado != "esperando"):
+                    # un subagente nunca ocupa pad; a su sesión solo la cambia si te necesita
+                    return {"aplicado": False, "motivo": "Es de un subagente."}
                 esperaba = bool(s) and s["estado"] == "esperando"
                 if nombre == "FinEspera" and not esperaba:  # ya llegó otro evento que cerró la espera
                     return {"aplicado": False}
@@ -188,9 +215,11 @@ class Sesiones:
                     s["puesto"] = self._puesto_libre()
                     if sid in self._bloques:
                         s["bloque"] = self._bloques[sid][0]
-                    antes = None
+                    antes, creada = None, True
                 else:
                     antes = s["estado"]
+                if ev.get("transcript_path"):
+                    s["historial"] = ev["transcript_path"]
                 if estado == "esperando" and antes != "esperando":
                     s["esperando_desde"] = time.time()
                 if estado == "listo" and antes != "listo":
@@ -200,7 +229,34 @@ class Sesiones:
                 if ev.get("cwd"):
                     s["proyecto"] = Path(ev["cwd"]).name or ev["cwd"]
         self._avisar()
+        if creada:
+            # ¿alguna sesión conocida «continuó» en esta? Se mira ya y otra vez en 5 s, por si Claude Code
+            # escribe esa marca en el historial viejo un poco después de que la nueva avisa
+            self._heredar(sid)
+            threading.Timer(5, self._heredar, (sid,)).start()
         return {"aplicado": True}
+
+    def _heredar(self, nuevo: str):
+        """Cuando Claude Code pasa una sesión a segundo plano (o la retoma), sigue en una sesión nueva y
+        el historial viejo termina en «continued-in». La nueva se queda con el pad y la terminal de la
+        vieja, y la vieja desaparece: si no, quedaría un pad prendido de una sesión que ya no existe."""
+        with self._lock:
+            candidatas = [(k, s.get("historial")) for k, s in self._s.items() if k != nuevo and s.get("historial")]
+        viejas = [k for k, ruta in candidatas if continuo_en(ruta) == nuevo]
+        if not viejas:
+            return
+        with self._lock:
+            n = self._s.get(nuevo)
+            if not n:
+                return
+            for k in viejas:
+                v = self._s.pop(k, None) or {}
+                if v.get("puesto") and (not n.get("puesto") or v["puesto"] < n["puesto"]):
+                    n["puesto"] = v["puesto"]
+                if v.get("bloque") and not n.get("bloque"):
+                    n["bloque"] = v["bloque"]
+            self._ultimo = None
+        self._avisar()
 
     def _leer_bloques(self) -> dict:
         try:
@@ -227,6 +283,13 @@ class Sesiones:
         with self._lock:
             s = self._s.get(sid) if sid else None
             return {**s, "sid": sid} if s else None
+
+    def por_bloque(self, bloque: str | None) -> str | None:
+        """La sesión que corre en ese bloque de Wave, o None."""
+        if not bloque:
+            return None
+        with self._lock:
+            return next((k for k, s in self._s.items() if s.get("bloque") == bloque), None)
 
     def por_puesto(self, puesto: int) -> str | None:
         with self._lock:
