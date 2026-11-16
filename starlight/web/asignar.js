@@ -114,8 +114,6 @@
           case 'paso': return `Sube y baja ${v.nombre}`;
           case 'play': return `Play o pausa en ${v.nombre}`;
           case 'escenas': return `Escenas de ${v.nombre}`;
-          case 'modo': return `${v.nombre}: blanco o color`;
-          case 'tono': return v.filtro === 'saturacion' ? `Tono de ${v.nombre} (con Bass/Filter: saturación)` : `Tono de ${v.nombre}`;
         }
         const que = { alternar: 'Prende o apaga', encender: 'Prende', apagar: 'Apaga', escena: 'Activa' }[v.que] || '';
         return `${que} ${v.nombre}`;
@@ -368,18 +366,15 @@
 
   // Luces de la casa: qué cosa, y qué hacer con ella según lo que sabe hacer y según el control
   const QUE_CASA = { alternar: 'Prende o apaga', encender: 'Prende', apagar: 'Apaga', brillo: 'Brillo a…', subir: 'Sube', bajar: 'Baja',
-    color: 'Color', temperatura: 'Temperatura', play: 'Play o pausa', volumen: 'Volumen a…', paso: 'Sube y baja', escena: 'Activa',
-    modo: 'Blanco o color' };
+    color: 'Color', temperatura: 'Temperatura', play: 'Play o pausa', volumen: 'Volumen a…', paso: 'Sube y baja', escena: 'Activa' };
   function opcionesCasa(cosa, clase) {
     const puede = (cosa && cosa.puede) || ['onoff'];
-    if (clase === 'continuo') return [...['brillo', 'temperatura', 'volumen', 'escenas'].filter(q => puede.includes(q)),
-      ...(puede.includes('color') || puede.includes('temperatura') ? ['tono'] : [])];
+    if (clase === 'continuo') return ['brillo', 'temperatura', 'volumen', 'escenas'].filter(q => puede.includes(q));
     if (clase === 'jog') return puede.includes('brillo') || puede.includes('volumen') ? ['paso'] : [];
     if (puede.includes('activar')) return ['escena'];
     if (puede.includes('play')) return ['play', 'subir', 'bajar'];
     return ['alternar', 'encender', 'apagar', ...(puede.includes('brillo') ? ['brillo', 'subir', 'bajar'] : []),
-      ...(puede.includes('color') ? ['color'] : []), ...(puede.includes('temperatura') ? ['temperatura'] : []),
-      ...(puede.includes('color') && puede.includes('temperatura') ? ['modo'] : [])];
+      ...(puede.includes('color') ? ['color'] : []), ...(puede.includes('temperatura') ? ['temperatura'] : [])];
   }
   function campoCasa(a, ctx) {
     const acc = a.accion, cambio = ctx.alCambiar, clase = claseDe(a.control);
@@ -423,12 +418,11 @@
         cambio(); pintar();
       });
       const linea1 = el('div', { className: 'linea' }, s);
-      const etiqueta = q => clase === 'continuo' ? ({ brillo: 'Brillo', temperatura: 'Temperatura', volumen: 'Volumen', escenas: 'Recorre sus escenas', tono: 'Tono' }[q]) : QUE_CASA[q];
+      const etiqueta = q => clase === 'continuo' ? ({ brillo: 'Brillo', temperatura: 'Temperatura', volumen: 'Volumen', escenas: 'Recorre sus escenas' }[q]) : QUE_CASA[q];
       if (opciones.length > 1) linea1.append(seg(opciones.map(q => [q, etiqueta(q)]), v.que, q => { v.que = q; cambio(); pintar(); }, 'Qué hacer', true));
       const hijos = [linea1];
       // el detalle de cada orden
       const linea2 = el('div', { className: 'linea' });
-      let extra = null;  // una tercera línea, si la orden la necesita
       if (clase === 'continuo' && v.que === 'escenas') {
         delete v.nivel;
         const gid = v.id.split(':')[1];
@@ -438,12 +432,6 @@
         linea2.append(el('span', { className: 'ayuda-linea', textContent: lista.length
           ? `Abajo del todo, las luces como estaban antes de moverla. Al subirla, pasa por sus ${lista.length} escenas, en este orden: ${nombres}.`
           : 'Abajo del todo, las luces como estaban antes de moverla. Al subirla, pasa por sus escenas.' }));
-      } else if (clase === 'continuo' && v.que === 'tono') {
-        delete v.nivel;
-        linea2.append(el('span', { className: 'ayuda-linea', textContent: 'Si la luz está en blanco, de cálida (abajo) a fría (arriba). Si está en color, recorre los colores.' }));
-        extra = (el('div', { className: 'linea' }, el('span', { className: 'ayuda-linea', textContent: 'Con la luz de Bass/Filter prendida:' }),
-          seg([['saturacion', 'Cambia la saturación'], ['', 'Igual, el tono']], v.filtro === 'saturacion' ? 'saturacion' : '',
-            x => { if (x) v.filtro = x; else delete v.filtro; cambio(); }, 'Con Bass/Filter prendido', true)));
       } else if (clase === 'continuo') {
         delete v.nivel;
         linea2.append(el('span', { className: 'ayuda-linea', textContent: v.que === 'temperatura' ? 'Abajo, luz cálida; arriba, fría.' : 'La posición de la perilla es el nivel.' }));
@@ -470,10 +458,8 @@
           null, { valor: actual ? null : v.rgb, alCambiar: hex => { v.rgb = hex; cambio(); } }));
       }
       if (v.que !== 'color') delete v.rgb;
-      if (v.que !== 'tono') delete v.filtro;
       if (!['subir', 'bajar', 'paso'].includes(v.que)) delete v.paso;
       if (linea2.childNodes.length) hijos.push(linea2);
-      if (extra) hijos.push(extra);
       caja.replaceChildren(...hijos);
     };
     pintar();

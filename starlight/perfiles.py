@@ -177,7 +177,6 @@ class Perfil:
         self.prendidas: set = set()  # luces que el perfil prende al entrar (para devolverlas a su lugar)
         self.sesiones_en: str | None = None  # modo de pads donde se ven las sesiones de Claude Code
         self.luces_claude: dict = {}  # control -> acción de Claude: su luz la pone el piloto (starlight/piloto.py)
-        self.usa_filtro = False  # una perilla cambia la saturación con Bass/Filter: su luz muestra el modo
         self.titileo: float | None = None  # segundos por ciclo del titileo de botones y pads (None = no lo cambia)
         self.titileo_lento: float | None = None  # el titileo lento («es tu turno»)
         self.modulo, self.error, self.mtime = None, None, 0.0
@@ -261,7 +260,6 @@ class Perfil:
         self.color_def = d["color"]
         self.estados = d["estados"]
         self.luces_claude = declarativo.luces_claude(d["asignaciones"])
-        self.usa_filtro = declarativo.usa_filtro(d["asignaciones"])  # la luz de Bass/Filter muestra su modo
         # con acciones de Claude, los pads los maneja el piloto (Sesiones y Responder), no «sesiones_en»
         self.sesiones_en = None if self.luces_claude else d.get("sesiones_en")
         self.titileo = d.get("titileo")
@@ -309,7 +307,6 @@ class Motor:
         self._lock = threading.RLock()
         self._cola: queue.Queue = queue.Queue(maxsize=1000)
         self._shift = False          # Shift presionado ahora (para Shift + Bass/Filter)
-        self._filtro_pintado = None  # lo último que se mandó a la luz de Bass/Filter (para no repetirlo)
         self._claude_estado = None   # estado global de Claude Code que se está mostrando
         self._claude_opciones = None  # cuántas opciones tiene en pantalla la sesión que te necesita
         self._claude_cuantas = 0      # cuántas sesiones están en ese estado (más = respira o titila más rápido)
@@ -414,8 +411,6 @@ class Motor:
                 if nuevo.estados:
                     self.repintar_base()
                 self._pintar_sesiones()
-                if nuevo.usa_filtro:
-                    self._pintar_filtro(forzar=True)
                 if nuevo.leer_perillas:
                     # el aparato responde con la posición de cada perilla y fader, y el perfil la recibe
                     # como si la hubieras movido: así arranca ajustado a lo que tienes
@@ -641,17 +636,6 @@ class Motor:
             self._claude_estado, self._claude_opciones, self._claude_cuantas = clave[0], clave[1], clave[2]
         self._pintar_claude()
 
-    def _pintar_filtro(self, forzar: bool = False):
-        """La luz de Bass/Filter prendida = Shift + perilla cambia la saturación (no el tono)."""
-        with self._lock:
-            p, ctx = self.activo, self.ctx
-        if not p or not p.usa_filtro or not ctx:
-            return
-        prendida = self.aparato.estado.get("eq") == "filtro"
-        if forzar or prendida != self._filtro_pintado:
-            self._filtro_pintado = prendida
-            ctx.luz("bassfilter", prendida)
-
     def _pintar_sesiones(self, resumen: dict | None = None):
         """Los 8 pads, en el modo de pads del perfil, muestran tus sesiones de Claude Code:
         apagado = no hay; encendido = abierta; titila = te necesita o falló."""
@@ -740,8 +724,6 @@ class Motor:
                 p, ctx = self.activo, self.ctx
             if not p or self.pausado:
                 continue
-            if p.usa_filtro and (e.control == "bassfilter" or e.control.endswith(".eq")):
-                self._pintar_filtro()  # el modo pudo cambiar (un toque, o la posición que manda al conectarse)
             if e.volcado and not p.leer_perillas:
                 continue  # al conectar la Starlight también llegan sus posiciones: este perfil no las lee
             if p.luces_claude and ".modo." in e.control and e.presionado:

@@ -4,6 +4,11 @@ La más reciente arriba. Ninguna está aprobada todavía: todas son supuestos qu
 
 Desde D23 también se anotan decisiones del aparato (luces y botones), no solo de la página.
 
+### D41 — (retirada) La sesión en foco que te pregunta titilaba lento
+
+- **Fecha:** 2026-11-15
+- **Retirada:** el mismo día. Al ver el ejemplo (el pad cambia de lento a rápido según qué terminal mires), el autor pidió quitarlo. Una sesión que te pregunta titila rápido, siempre.
+
 ### D40 — Pad fijo = trabajando; apagado = quieta (reemplaza «fijo = abierta» de D31)
 
 - **Fecha:** 2026-11-15
@@ -12,13 +17,15 @@ Desde D23 también se anotan decisiones del aparato (luces y botones), no solo d
 - **Escogida:** A. De un vistazo se ve quién está ocupado. Lo malo: un pad apagado ya no distingue una sesión quieta de un puesto vacío; presionarlo igual te lleva a la sesión.
 - **Aprobó:** el autor, el 2026-11-15 («Sí»).
 
-### D39 — Shift + perilla cambia el tono; con Bass/Filter, la saturación; el brillo no salta
+### D39 — (retirada) Shift + perilla cambiaba el tono; con Bass/Filter, la saturación
+
+- **Retirada:** 2026-11-15. El autor la probó en el aparato y pidió quitarla: «qué desastre, dejemos solo intensidad como estaba». Se quitaron del código el tono, la saturación, el botón «Blanco o color», la condición «Bass/Filter prendido» y el «agarre» del brillo. Las perillas de luces vuelven a mover solo el brillo, y PFL B a «ir a la que terminó». Lección: tres capas sobre los mismos controles (Shift, Bass/Filter, modo de la luz) eran demasiado para recordar; una perilla, una cosa.
 
 - **Fecha:** 2026-11-15
 - **Contexto:** el autor pidió que Shift + perilla cambie el tono de la luz (temperatura si está en blanco, color si está en color) y quería un modificador para la saturación «pero no sé cómo».
 - **Opciones para la saturación:** A Shift + jog (sin fin, sin saltos, pero los jogs dejan de desplazar con Shift); B faders de tempo (precisos, pero saltan al tocarlos); C Bass/Filter como interruptor: con su luz prendida, Shift + perilla cambia la saturación.
 - **Escogida:** C, la eligió el autor. La luz de Bass/Filter dice en qué modo está la perilla (D23: cada luz dice algo). El servidor sigue el modo en cada toque sin Shift (con Shift, el aparato no lo cambia) y lo confirma con la posición que manda la Starlight al conectarse. Con dos capas en la misma perilla, al soltar Shift la capa del brillo no se mueve hasta pasar por su nivel (a menos de 3 %), como el «soft takeover» de los programas de DJ; la capa del tono sí salta, porque elegir un color es elegir una posición.
-- **Después:** el autor lo probó en el aparato y pidió «un botón para cambiar el modo de las luces»: con la saturación una luz pasaba de blanco a color, pero no había cómo volver. Se agregó la orden «Blanco o color» para un botón; en su perfil, Shift + PFL del mismo lado (PFL queda junto a la perilla de volumen). Al pasar a color usa al menos 60 % de saturación para que el cambio se note; al volver a blanco, la temperatura que tenía.
+- **Después:** el autor lo probó en el aparato y pidió «un botón para cambiar el modo de las luces»: con la saturación una luz pasaba de blanco a color, pero no había cómo volver. Se agregó la orden «Blanco o color» para un botón; primero fue Shift + PFL del mismo lado, y el autor pidió «que fuera un toggle… que cuando esté Bass/Filter ese botón titile para cambiar entre color y temp… así sería un solo botón». Quedó así: con Bass/Filter prendido, PFL A y PFL B titilan y un toque (sin Shift) pasa la luz de ese lado entre blanco y color; con Bass/Filter apagado, PFL vuelve a lo suyo (PFL B: ir a la que terminó). Para eso los perfiles tienen la condición «Bass/Filter prendido o apagado», y un botón que solo sirve con Bass/Filter prendido titila mientras lo esté («titila = ahora sirve, te lo recomiendo»). Al pasar a color usa al menos 60 % de saturación para que el cambio se note; al volver a blanco, la temperatura que tenía.
 - **Aprobó:** el autor eligió C y lo probó en el aparato el 2026-11-15.
 
 ### D38 — El servidor corre solo mientras la Starlight está conectada

@@ -11,12 +11,15 @@ Los subagentes comparten la sesión de quien los lanzó: sus permisos también c
 from __future__ import annotations
 
 import json
+import os
 import re
 import threading
 import time
 from pathlib import Path
 
-PRIORIDAD = ("esperando", "error", "trabajando", "listo", "inactivo")
+from . import wave
+
+PRIORIDAD =("esperando", "error", "trabajando", "listo", "inactivo")
 PUESTOS = 8  # los 8 pads: A1-A4 y B1-B4
 OLVIDAR = 6 * 3600  # una sesión sin eventos en 6 horas se olvida (por si se cerró la terminal sin avisar)
 MOTIVOS = {"permiso": "pide permiso", "pregunta": "te hizo una pregunta", "plan": "quiere que apruebes el plan"}
@@ -41,8 +44,9 @@ def leer_hook(crudo: bytes) -> dict:
     tantos pads como opciones haya. Del resto del evento no se guarda nada."""
     texto = crudo.decode("utf-8", "replace")
     # agent_id y agent_type: el evento viene de un subagente (llega con el session_id de quien lo lanzó)
+    # hija y por: de scripts/wave_hook.sh (sesión en segundo plano, y qué evento disparó el aviso del bloque)
     campos = ("session_id", "hook_event_name", "notification_type", "tool_name", "cwd", "source", "message", "fin",
-              "bloque", "transcript_path", "agent_id", "agent_type")
+              "bloque", "transcript_path", "agent_id", "agent_type", "hija", "por")
     try:
         d = json.loads(texto)
     except ValueError:
@@ -66,6 +70,98 @@ def leer_hook(crudo: bytes) -> dict:
 
 RECOMENDADA = re.compile(r"\((recommended|recomendad[oa])\)\s*$", re.IGNORECASE)
 CONTINUO = re.compile(r'"continuedInSessionId"\s*:\s*"([0-9a-fA-F-]{36})"')
+
+
+REGISTRO_CLAUDE = Path.home() / ".claude" / "sessions"  # Claude Code: un <pid>.json por proceso vivo
+
+
+def _creado(pid: int) -> int | None:
+    """Cuándo arrancó un proceso de Windows (FILETIME), o None si no existe."""
+    import ctypes
+    import ctypes.wintypes as wt
+    k32 = ctypes.WinDLL("kernel32", use_last_error=True)
+    k32.OpenProcess.restype = wt.HANDLE
+    h = k32.OpenProcess(0x1000, False, pid)  # PROCESS_QUERY_LIMITED_INFORMATION
+    if not h:
+        return None
+    t = [wt.FILETIME() for _ in range(4)]
+    ok = k32.GetProcessTimes(h, *[ctypes.byref(x) for x in t])
+    k32.CloseHandle(h)
+    return (t[0].dwHighDateTime << 32 | t[0].dwLowDateTime) if ok else None
+
+
+def registro_vivo() -> list[dict] | None:
+    """Los procesos que Claude Code tiene corriendo en este Windows, según su propio registro
+    (~/.claude/sessions/<pid>.json). Un archivo cuenta solo si su proceso existe y arrancó cuando dice
+    (procStart), por si quedó un archivo viejo o Windows reusó el número. None si no se puede saber."""
+    if os.name != "nt":
+        return None
+    try:
+        archivos = list(REGISTRO_CLAUDE.glob("*.json"))
+    except OSError:
+        return None
+    if not archivos:
+        return None  # sin registro (otra versión de Claude Code): no se puede saber
+    vivos = []
+    for f in archivos:
+        try:
+            d = json.loads(f.read_text(encoding="utf-8"))
+        except (OSError, ValueError):
+            continue
+        pid, inicio = d.get("pid"), str(d.get("procStart") or "")
+        if not isinstance(pid, int):
+            continue
+        real = _creado(pid)
+        if real is None or (inicio and str(real) != inicio):
+            continue
+        vivos.append(d)
+    return vivos
+
+
+def sesiones_vivas(registro: list[dict] | None = None) -> set[str] | None:
+    """Los session_id que Claude Code tiene corriendo en este Windows. None si no se puede saber."""
+    registro = registro_vivo() if registro is None else registro
+    if registro is None:
+        return None
+    return {d[k] for d in registro for k in ("sessionId", "jobId") if isinstance(d.get(k), str)}
+
+
+def terminales(registro: list[dict]) -> dict[str, str]:
+    """session_id (o su comienzo) -> bloque de Wave donde la ves. Solo las terminales interactivas dicen
+    la verdad: su proceso corre en la terminal y tiene su WAVETERM_BLOCKID; una sesión de fondo lo hereda
+    de donde arrancó el proceso de fondo. Si la terminal está conectada a una sesión de fondo
+    (parkedJobId), esa sesión también se ve ahí."""
+    from . import entorno
+    salida = {}
+    for d in registro:
+        if d.get("kind") != "interactive":
+            continue
+        bloque = entorno.variable(d["pid"], "WAVETERM_BLOCKID")
+        if not bloque:
+            continue
+        for k in ("sessionId", "parkedJobId"):
+            if isinstance(d.get(k), str) and len(d[k]) >= 8:
+                salida[d[k]] = bloque
+    return salida
+
+
+def es_de_windows(s: dict) -> bool:
+    """¿La sesión corre en Windows? Se sabe por la ruta de su historial (las de WSL empiezan con /)."""
+    return bool(re.match(r"^[A-Za-z]:[\\/]", s.get("historial") or ""))
+
+
+def encendido_desde() -> float:
+    """Cuándo arrancó el computador (epoch). Una sesión vista antes no puede seguir viva."""
+    try:
+        import ctypes
+        k32 = ctypes.WinDLL("kernel32")
+        k32.GetTickCount64.restype = ctypes.c_ulonglong
+        return time.time() - k32.GetTickCount64() / 1000
+    except (AttributeError, OSError):
+        try:
+            return time.time() - float(Path("/proc/uptime").read_text().split()[0])
+        except (OSError, ValueError, IndexError):
+            return 0.0
 
 
 def continuo_en(ruta: str | None) -> str | None:
@@ -145,6 +241,13 @@ class Sesiones:
         self._lock = threading.Lock()
         self._al_cambiar = al_cambiar
         self._ultimo = None
+        # las sesiones también se guardan en disco: un reinicio del servidor (o desconectar la Starlight
+        # con la guardia) no las borra; si no, una consola trabajando se veía apagada hasta su siguiente evento
+        self._archivo_sesiones = archivo_bloques.with_name("claude-sesiones.json") if archivo_bloques else None
+        self._guardado = 0.0
+        self._s = self._leer_sesiones()
+        if archivo_bloques:  # el servidor de verdad (no una prueba): revisa cada 15 s cuáles siguen vivas
+            threading.Thread(target=self._vigilar_vivas, daemon=True, name="claude-vivas").start()
 
     def _puesto_libre(self) -> int | None:
         usados = {s.get("puesto") for s in self._s.values()}
@@ -160,6 +263,8 @@ class Sesiones:
         except ValueError:
             n = time.time_ns()
         nombre = ev.get("hook_event_name")
+        if nombre == "Bloque" and ev.get("hija") == "1":
+            self._bloque_de_hija(sid, ev)
         with self._lock:
             s = self._s.get(sid)
             nuevo_bloque = False
@@ -179,14 +284,21 @@ class Sesiones:
                 return {"aplicado": bool(s)}
             if s and n < s["orden"]:
                 return {"aplicado": False, "motivo": "Llegó tarde: ya hay un evento más nuevo."}
-            de_subagente = bool(ev.get("agent_id") or ev.get("agent_type"))
+            # agent_id: un subagente dentro de esta sesión; su trabajo es trabajo de la sesión (la consola está
+            # ocupada). agent_type sin agent_id: la sesión entera es un agente aparte (--agent): no ocupa pad.
+            de_subagente = bool(ev.get("agent_id"))
+            sesion_agente = bool(ev.get("agent_type")) and not de_subagente
+            if sesion_agente:
+                if nombre == "SessionEnd":
+                    self._s.pop(sid, None)
+                return {"aplicado": False, "motivo": "Es un agente aparte: no ocupa pad."}
             creada = False
             if nombre == "SessionEnd":
-                if not de_subagente:
+                if not de_subagente:  # que termine un subagente no cierra su sesión
                     self._s.pop(sid, None)
             elif nombre == "SessionStart":
                 if de_subagente:
-                    return {"aplicado": False, "motivo": "Es un subagente: no ocupa pad."}
+                    return {"aplicado": False, "motivo": "Empezó un subagente."}
                 if not s:
                     creada = True
                     self._s[sid] = self._nueva(ev, "listo", None, n)
@@ -199,9 +311,11 @@ class Sesiones:
                 estado, motivo = traducir(ev)
                 if estado is None:
                     return {"aplicado": False}
-                if de_subagente and (not s or estado != "esperando"):
-                    # un subagente nunca ocupa pad; a su sesión solo la cambia si te necesita
+                if de_subagente and estado not in ("trabajando", "esperando"):
                     return {"aplicado": False, "motivo": "Es de un subagente."}
+                if de_subagente and s and s["estado"] == "esperando" and estado == "trabajando":
+                    # mientras la sesión te espera, que un subagente siga trabajando no tapa la espera
+                    return {"aplicado": False, "motivo": "La sesión te espera."}
                 esperaba = bool(s) and s["estado"] == "esperando"
                 if nombre == "FinEspera" and not esperaba:  # ya llegó otro evento que cerró la espera
                     return {"aplicado": False}
@@ -236,6 +350,23 @@ class Sesiones:
             threading.Timer(5, self._heredar, (sid,)).start()
         return {"aplicado": True}
 
+    def _bloque_de_hija(self, sid: str, ev: dict):
+        """Una sesión en segundo plano hereda WAVETERM_BLOCKID de la terminal que arrancó el proceso de fondo
+        de Claude Code, no de la terminal donde la ves. Cuando le escribes, la estás viendo en la terminal que
+        tiene el foco en Wave: esa manda. Lo heredado solo sirve si no se sabe nada mejor."""
+        foco = None
+        if ev.get("por") == "UserPromptSubmit":
+            try:
+                foco = wave.enfocado()
+            except Exception:
+                foco = None
+        with self._lock:
+            conocido = (self._bloques.get(sid) or [None])[0] or (self._s.get(sid) or {}).get("bloque")
+        if foco:
+            ev["bloque"] = foco
+        elif conocido:
+            ev.pop("bloque", None)
+
     def _heredar(self, nuevo: str):
         """Cuando Claude Code pasa una sesión a segundo plano (o la retoma), sigue en una sesión nueva y
         el historial viejo termina en «continued-in». La nueva se queda con el pad y la terminal de la
@@ -257,6 +388,77 @@ class Sesiones:
                     n["bloque"] = v["bloque"]
             self._ultimo = None
         self._avisar()
+
+    def _leer_sesiones(self) -> dict:
+        """Las sesiones de antes del reinicio. Se descartan las de hace más de 6 horas, las vistas antes de
+        encender el computador, las que «continuaron» en otra y las de Windows que Claude Code ya no tiene
+        corriendo (su registro de procesos). A una de WSL no se le puede preguntar: si figuraba trabajando o
+        esperándote y su historial no cambia hace 10 minutos, queda inactiva (su pad, apagado)."""
+        try:
+            datos = json.loads(self._archivo_sesiones.read_text(encoding="utf-8"))
+        except (AttributeError, OSError, ValueError):
+            return {}
+        ahora, salida = time.time(), {}
+        encendido, vivas = encendido_desde(), sesiones_vivas()
+        for sid, s in datos.items() if isinstance(datos, dict) else []:
+            if not isinstance(s, dict) or not isinstance(s.get("ts"), (int, float)) or ahora - s["ts"] > OLVIDAR:
+                continue
+            if s["ts"] < encendido or s.get("estado") not in PRIORIDAD or continuo_en(s.get("historial")):
+                continue
+            if vivas is not None and es_de_windows(s) and sid not in vivas:
+                continue
+            if s["estado"] in ("trabajando", "esperando") and s.get("historial") and (vivas is None or not es_de_windows(s)):
+                try:
+                    quieto = ahora - os.path.getmtime(s["historial"]) > 600
+                except OSError:
+                    quieto = False  # un historial de WSL no se puede mirar: se deja como estaba
+                if quieto:
+                    s.update(estado="inactivo", motivo=None, detalle=None)
+            salida[sid] = s
+        return salida
+
+    def _vigilar_vivas(self, cada: float = 15.0, gracia: float = 30.0):
+        """Con el registro de Claude Code: quita las sesiones de Windows que ya no corren (una consola cerrada
+        de golpe, o con el servidor apagado) y le pone a cada sesión la terminal donde de verdad la ves.
+        Las de WSL no se pueden revisar así."""
+        while True:
+            try:
+                self._revisar_registro(gracia)
+            except Exception:  # nunca tumbar el hilo
+                pass
+            time.sleep(cada)
+
+    def _revisar_registro(self, gracia: float = 30.0):
+        registro = registro_vivo()
+        if registro is None:
+            return
+        vivas, donde = sesiones_vivas(registro), terminales(registro)
+        ahora, cambio, bloques = time.time(), False, False
+        with self._lock:
+            for k in [k for k, s in self._s.items() if es_de_windows(s) and k not in vivas and ahora - s["ts"] > gracia]:
+                del self._s[k]
+                cambio = True
+            for k, s in self._s.items():
+                b = next((b for clave, b in donde.items() if k.startswith(clave)), None)
+                if b and s.get("bloque") != b:
+                    s["bloque"], self._bloques[k], cambio, bloques = b, [b, ahora], True, True
+        if bloques:
+            self._guardar_bloques()
+        if cambio:
+            self._ultimo = None
+            self._avisar()
+
+    def _guardar_sesiones(self, forzar: bool = False):
+        """Como mucho cada 2 s, salvo que algo visible haya cambiado."""
+        if not self._archivo_sesiones or (not forzar and time.time() - self._guardado < 2):
+            return
+        self._guardado = time.time()
+        try:
+            with self._lock:
+                datos = json.dumps(self._s)
+            self._archivo_sesiones.write_text(datos, encoding="utf-8")
+        except (OSError, TypeError, ValueError):
+            pass
 
     def _leer_bloques(self) -> dict:
         try:
@@ -285,11 +487,13 @@ class Sesiones:
             return {**s, "sid": sid} if s else None
 
     def por_bloque(self, bloque: str | None) -> str | None:
-        """La sesión que corre en ese bloque de Wave, o None."""
+        """La sesión que corre en ese bloque de Wave, o None. Si hay varias (una terminal donde ves varias
+        sesiones en segundo plano), la que tuvo actividad más reciente."""
         if not bloque:
             return None
         with self._lock:
-            return next((k for k, s in self._s.items() if s.get("bloque") == bloque), None)
+            hay = [(s["ts"], k) for k, s in self._s.items() if s.get("bloque") == bloque]
+        return max(hay)[1] if hay else None
 
     def por_puesto(self, puesto: int) -> str | None:
         with self._lock:
@@ -374,8 +578,10 @@ class Sesiones:
                  tuple((s["id"], s["estado"], s["motivo"], s["puesto"], s["visto"], s["en_wave"], str(s["detalle"]))
                        for s in r["sesiones"]))
         if clave == self._ultimo:
+            self._guardar_sesiones()
             return
         self._ultimo = clave
+        self._guardar_sesiones(forzar=True)
         try:
             self._al_cambiar(r)
         except Exception:  # nunca romper el hook

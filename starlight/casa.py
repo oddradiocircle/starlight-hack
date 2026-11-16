@@ -130,7 +130,6 @@ class Casa:
         self._cola: queue.Queue = queue.Queue(maxsize=500)
         self._ultimo: dict = {}   # orden continua más reciente por luz (solo se envía la última)
         self._enviado: dict = {}  # cuándo se envió la última orden continua de cada luz
-        self._modos: dict = {}    # cómo está el color de cada luz (blanco o color, tono, saturación), 3 s
         self._zonas: dict = {}    # en qué escena está cada perilla de «recorre sus escenas» (0 = como estaban)
         self._fotos: dict = {}    # cómo estaban las luces antes de salir de la zona 0, para volver a eso
         threading.Thread(target=self._trabajar, daemon=True, name="casa").start()
@@ -404,78 +403,6 @@ class Casa:
         for lid, s in foto.items():
             _pedir("PUT", f"{base}/lights/{lid}/state", {**s, "transitiontime": 4}, puente=True)
 
-    def _modo_color(self, donde: str, ident: str) -> dict:
-        """Cómo está el color de la luz: {"modo": "blanco" o "color", "hue": 0-1, "sat": 0-1}. Se pregunta
-        como mucho cada 3 s; entre tanto vale lo último que se le mandó."""
-        guardado = self._modos.get((donde, ident))
-        if guardado and time.time() - guardado["ts"] < 3:
-            return guardado
-        if donde == "hue":
-            base, partes = self._hue(), ident.split(":")
-            if partes[0] == "grupo":
-                e = (_pedir("GET", f"{base}/groups/{partes[1]}", puente=True) or {}).get("action") or {}
-            else:
-                e = (_pedir("GET", f"{base}/lights/{partes[1]}", puente=True) or {}).get("state") or {}
-            dato = {"modo": "blanco" if e.get("colormode") == "ct" else "color",
-                    "hue": (e.get("hue") or 0) / 65535, "sat": (e.get("sat") or 0) / 254,
-                    "ct": e.get("ct") if isinstance(e.get("ct"), int) and 153 <= e["ct"] <= 500 else None}
-        else:
-            url, token = self._ha()
-            a = (_pedir("GET", f"{url}/api/states/{ident}", token=token) or {}).get("attributes") or {}
-            hs = a.get("hs_color") or [0, 0]
-            dato = {"modo": "blanco" if a.get("color_mode") == "color_temp" else "color",
-                    "hue": float(hs[0]) / 360, "sat": float(hs[1]) / 100, "kelvin": a.get("color_temp_kelvin")}
-        dato["ts"] = time.time()
-        self._modos[(donde, ident)] = dato
-        return dato
-
-    def _tono(self, donde: str, ident: str, valor: dict):
-        """Shift + perilla. En blanco, la temperatura: abajo cálida, arriba fría. En color, la rueda de
-        colores. Con «saturacion» (Bass/Filter prendido), cuánto color: abajo casi blanca, arriba intensa;
-        si estaba en blanco, pasa a color."""
-        x = max(0.0, min(1.0, float(valor["posicion"])))
-        m = self._modo_color(donde, ident)
-        if m["modo"] == "blanco" and not valor.get("saturacion"):
-            m["ts"] = time.time()
-            return self.ahora(donde, ident, "temperatura", x)
-        if valor.get("saturacion"):
-            m["sat"] = x
-        else:
-            m["hue"] = x
-        m.update(modo="color", ts=time.time())
-        if donde == "hue":
-            partes = ident.split(":")
-            ruta = f"{self._hue()}/groups/{partes[1]}/action" if partes[0] == "grupo" else f"{self._hue()}/lights/{partes[1]}/state"
-            return _pedir("PUT", ruta, {"on": True, "hue": round(m["hue"] * 65535), "sat": round(m["sat"] * 254),
-                                        "transitiontime": 1}, puente=True)
-        url, token = self._ha()
-        return _pedir("POST", f"{url}/api/services/light/turn_on",
-                      {"entity_id": ident, "hs_color": [round(m["hue"] * 360, 1), round(m["sat"] * 100, 1)]}, token)
-
-    def _cambiar_modo(self, donde: str, ident: str):
-        """Un botón: pasa la luz de blanco a color, o de color a blanco, con el último tono que tenía en
-        cada modo. Al pasar a color, con al menos 60 % de saturación, para que el cambio se note."""
-        self._modos.pop((donde, ident), None)   # pregunta cómo está de verdad
-        m = self._modo_color(donde, ident)
-        a_color = m["modo"] == "blanco"
-        if a_color:
-            m["sat"] = max(m["sat"], 0.6)
-        if donde == "hue":
-            partes = ident.split(":")
-            ruta = f"{self._hue()}/groups/{partes[1]}/action" if partes[0] == "grupo" else f"{self._hue()}/lights/{partes[1]}/state"
-            datos = ({"hue": round(m["hue"] * 65535), "sat": round(m["sat"] * 254)} if a_color
-                     else {"ct": m.get("ct") or 366})
-            _pedir("PUT", ruta, {"on": True, **datos, "transitiontime": 4}, puente=True)
-        else:
-            url, token = self._ha()
-            if a_color:
-                datos = {"hs_color": [round(m["hue"] * 360, 1), round(m["sat"] * 100, 1)]}
-            else:
-                minimo, maximo = (self._cosa("ha", ident) or {}).get("kelvin", [2200, 6500])
-                datos = {"color_temp_kelvin": m.get("kelvin") or round((minimo + maximo) / 2)}
-            _pedir("POST", f"{url}/api/services/light/turn_on", {"entity_id": ident, **datos}, token)
-        m.update(modo="color" if a_color else "blanco", ts=time.time())
-
     def escenas_de(self, donde: str, ident: str, elegidas=None) -> list[dict]:
         """Las escenas guardadas de una habitación de Hue, en el orden del puente (o en el de «elegidas»)."""
         if donde != "hue" or not ident.startswith("grupo:"):
@@ -577,10 +504,9 @@ class Casa:
     def orden(self, donde: str, ident: str, que: str, valor=None, continua: bool = False, sumar: bool = False):
         """Pone una orden en la cola. Las continuas (perillas) se juntan: solo cuenta la última.
         Con sumar (el jog), los pasos que llegan mientras tanto se suman en una sola orden.
-        «zona» (recorre sus escenas) y «tono» van por su propio carril, para no pisar el brillo de la misma luz;
-        el de «zona» es más lento."""
+        «zona» (recorre sus escenas) va por su propio carril, más lento, para no pisar el brillo de la misma luz."""
         if continua or sumar:
-            clave = (donde, ident, que if que in ("zona", "tono") else "")
+            clave = (donde, ident, "zona" if que == "zona" else "")
             with self._lock:
                 nueva = clave not in self._ultimo
                 previo = self._ultimo.get(clave)
@@ -602,10 +528,6 @@ class Casa:
         """Orden inmediata (para el botón Probar de la página). Lanza CasaError si falla."""
         if que == "zona":
             return self._zona(donde, ident, valor)
-        if que == "tono":
-            return self._tono(donde, ident, valor)
-        if que == "modo":
-            return self._cambiar_modo(donde, ident)
         if que == "escenas":
             raise CasaError("Para probarla, mueve la perilla.")
         return (self._orden_ha if donde == "ha" else self._orden_hue)(ident, que, valor)

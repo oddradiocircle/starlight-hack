@@ -38,7 +38,6 @@ class Aparato:
         self._enviado: dict = {}
         # hasta cuándo las perillas que llegan son la respuesta a VOLCADO («¿cómo están?») y no un movimiento
         self._volcado_hasta = 0.0
-        self._shift = False   # Shift sostenido: con Shift, Bass/Filter no cambia el modo de las perillas
         self.estado = {
             "controles": {},                  # continuos: nombre -> 0..1
             "luces": {},                      # "A.play" -> bool ; "A.pad1.hotcue" -> bool
@@ -177,11 +176,6 @@ class Aparato:
                 if self.estado["modos"][deck] != e.extra["modo"]:
                     self.estado["modos"][deck] = e.extra["modo"]
                     cambio_modo = (deck, e.extra["modo"])
-            elif e.tipo == "boton" and e.control == "shift":
-                self._shift = bool(e.valor)
-            elif e.tipo == "boton" and e.control == "bassfilter" and e.valor and not self._shift:
-                # el aparato pasa las perillas de bajos a filtro (y al revés) sin avisar: se sigue aquí
-                self.estado["eq"] = "filtro" if self.estado["eq"] == "bajos" else "bajos"
             elif e.tipo == "boton" and e.valor and ".modo." in e.control:
                 deck, modo = e.control[0], e.control.rsplit(".", 1)[1]
                 self.estado["modos"][deck] = modo

@@ -40,14 +40,18 @@ fi
 # Decirle al servidor de la Starlight en qué bloque de Wave corre esta sesión, para que un pad pueda
 # llevarte a ella. El servidor lo guarda en disco; igual se repite en cada mensaje tuyo, al final de
 # cada turno y cuando te espera, por si el servidor lo perdió.
-if [ -n "$WAVETERM_BLOCKID" ] && [ -n "$SID" ]; then
+# Una sesión en segundo plano (CLAUDE_CODE_CHILD_SESSION=1) hereda el bloque de la terminal que arrancó el
+# proceso de fondo de Claude Code, no el de la terminal donde la ves: se avisa que es «hija» y qué evento
+# fue, y el servidor aprende su terminal cuando le escribes (la que tiene el foco en Wave).
+HIJA="${CLAUDE_CODE_CHILD_SESSION:-}"
+if [ -n "$SID" ] && { [ -n "$WAVETERM_BLOCKID" ] || [ "$HIJA" = "1" ]; }; then
   AVISADO="${TMPDIR:-/tmp}/starlight-bloque-$SID"
   YA=""; read -r YA < "$AVISADO" 2>/dev/null
   if [ "$YA" != "$WAVETERM_BLOCKID" ] || [ "$NOMBRE" = "UserPromptSubmit" ] || [ "$NOMBRE" = "Stop" ] \
      || [ "$1" = "esperando" ]; then
     echo "$WAVETERM_BLOCKID" > "$AVISADO" 2>/dev/null
     curl -s -m 2 -X POST -H 'Content-Type: application/json' \
-      --data-binary "{\"session_id\":\"$SID\",\"hook_event_name\":\"Bloque\",\"bloque\":\"$WAVETERM_BLOCKID\"}" \
+      --data-binary "{\"session_id\":\"$SID\",\"hook_event_name\":\"Bloque\",\"bloque\":\"$WAVETERM_BLOCKID\",\"hija\":\"$HIJA\",\"por\":\"$NOMBRE\"}" \
       "${STARLIGHT_URL:-http://127.0.0.1:8765}/api/claude/hook" >/dev/null 2>&1
   fi
 fi
